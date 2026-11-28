@@ -32,6 +32,7 @@ logging:
 weather:
   url: https://archive-api.open-meteo.com/v1/archive
   start_date: "2009-10-01"   # a few months before 2010 so early lags are filled
+  window_weeks: 4            # weather features sum/average blocks of 4 weeks
   variables: [precipitation_sum, temperature_2m_mean, relative_humidity_2m_mean]
   locations:                 # [latitude, longitude]
     Ampara: [7.30, 81.68]

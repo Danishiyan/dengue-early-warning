@@ -44,7 +44,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Build data and model (needed by the API tests)
-        run: python -m src.download_data && python -m src.features && python -m src.train
+        run: python -m src.download_data && python -m src.download_weather && python -m src.features && python -m src.train
       - name: Run tests
         run: python -m pytest -v
 
