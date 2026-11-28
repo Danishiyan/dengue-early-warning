@@ -1,6 +1,7 @@
 """Train a gradient boosting model and compare it with the best baseline."""
 
 import logging
+from pathlib import Path
 
 import joblib
 import pandas as pd
@@ -8,7 +9,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 
 from src.baselines import REPORTS_DIR, mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
-from src.features import FEATURES_CSV, LAGS, WEATHER_FEATURES
+from src.features import FEATURES_CSV, HORIZONS, LAGS, WEATHER_FEATURES
 from src.log import setup_logging
 
 logger = logging.getLogger(__name__)
@@ -27,7 +28,13 @@ FEATURE_SETS = {
     ],
 }
 FEATURE_SETS["v2"] = [*FEATURE_SETS["v1"], *WEATHER_FEATURES]
-FEATURES = FEATURE_SETS[CONFIG["model"]["feature_set"]]  # the set the API serves
+SERVE = {int(h): name for h, name in CONFIG["model"]["serve"].items()}  # horizon -> feature set
+FEATURES = FEATURE_SETS[SERVE[1]]  # 1-week set (used by evaluate.py and the CV defaults)
+
+
+def model_path(horizon: int) -> Path:
+    """One saved model per forecast horizon."""
+    return MODEL_PATH.parent / f"model_h{horizon}.joblib"
 
 
 def load_training_data(horizon: int = 1) -> pd.DataFrame:
@@ -73,17 +80,26 @@ def cross_validate(df: pd.DataFrame, features: list[str] = FEATURES) -> pd.DataF
 
 if __name__ == "__main__":
     setup_logging()
-    data = load_training_data()
-    results = cross_validate(data)
-    logger.info("MAE (cases per area per week), lower is better:\n%s", results.to_string())
+    for h in HORIZONS:
+        features = FEATURE_SETS[SERVE[h]]
+        data = load_training_data(h)
+        results = cross_validate(data, features)
+        avg = results.mean()
+        gain = (1 - avg["model"] / avg["baseline_last_week"]) * 100
+        logger.info(
+            "%d week(s) ahead, %s features: baseline %.1f | model %.1f | %.1f%% lower",
+            h,
+            SERVE[h],
+            avg["baseline_last_week"],
+            avg["model"],
+            gain,
+        )
+        if h == 1:
+            logger.info("MAE (cases per area per week), lower is better:\n%s", results.to_string())
+            results.to_csv(REPORTS_DIR / "model_results.csv")
 
-    avg = results.mean()
-    gain = (1 - avg["model"] / avg["baseline_last_week"]) * 100
-    logger.info("Average: baseline %.1f | model %.1f", avg["baseline_last_week"], avg["model"])
-    logger.info("Model error is %.1f%% lower than 'same as last week'", gain)
-    results.to_csv(REPORTS_DIR / "model_results.csv")
-
-    final_model = make_model().fit(data[FEATURES], data["target"])
-    MODEL_PATH.parent.mkdir(exist_ok=True)
-    joblib.dump(final_model, MODEL_PATH)
-    logger.info("Saved final model to %s", MODEL_PATH.relative_to(PROJECT_ROOT))
+        final_model = make_model().fit(data[features], data["target"])
+        path = model_path(h)
+        path.parent.mkdir(exist_ok=True)
+        joblib.dump(final_model, path)
+        logger.info("Saved %s", path.relative_to(PROJECT_ROOT))

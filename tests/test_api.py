@@ -42,3 +42,27 @@ def test_forecast_uses_a_fully_reported_week():
 def test_unknown_area_returns_404():
     response = client.get("/forecast/atlantis")
     assert response.status_code == 404
+
+
+def test_default_is_one_week_ahead():
+    body = client.get("/forecast/colombo").json()
+    assert body["weeks_ahead"] == 1
+
+
+def test_forecast_four_weeks_ahead():
+    body = client.get("/forecast/colombo?weeks_ahead=4").json()
+    assert body["weeks_ahead"] == 4
+    gap = pd.Timestamp(body["forecast_week_starting"]) - pd.Timestamp(body["based_on_week"])
+    assert gap.days == 28
+    assert body["forecast_cases"] >= 0
+
+
+def test_unsupported_horizon_returns_422():
+    assert client.get("/forecast/colombo?weeks_ahead=3").status_code == 422
+
+
+def test_every_horizon_has_a_served_feature_set():
+    from src.features import HORIZONS
+    from src.train import SERVE
+
+    assert sorted(SERVE) == sorted(HORIZONS)

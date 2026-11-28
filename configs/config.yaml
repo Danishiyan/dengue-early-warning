@@ -26,7 +26,10 @@ evaluation:
 model:
   loss: absolute_error   # same as the metric we report (MAE)
   random_state: 42       # makes training repeatable
-  feature_set: v1        # served by the API. v1 = case history; v2 = + weather
+  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv)
+    1: v1
+    2: v1
+    4: v2
 
 logging:
   level: INFO   # DEBUG shows more detail, WARNING shows only problems
