@@ -6,6 +6,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-28
+### Added
+- Forecasts 1, 2 and 4 weeks ahead: `GET /forecast/{district}?weeks_ahead=` (default 1, so existing calls are unchanged).
+- One model per horizon; the feature set per horizon is set in `configs/config.yaml` (`model.serve`).
+- Pre-registered experiment plan (docs/EXPERIMENT_PLAN.md) and the weather rule as tested code.
+- Horizon results: reports/horizons_summary.csv, reports/horizons_by_year.csv, chart 11.
+### Changed
+- 4-week forecasts use weather features (2.47% lower MAE, better in 4 of 5 years); 1- and 2-week forecasts do not.
+### Fixed
+- Final models no longer train on rows whose target week is still being reported (26 rows, week of 2026-08-10).
+
 ## [1.1.0] - 2026-11-28
 Weather experiment. The live API still serves the v1 model.
 
