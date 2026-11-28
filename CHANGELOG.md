@@ -5,9 +5,17 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-11-28
+Weather experiment. The live API still serves the v1 model.
+
 ### Added
-- Weather data pipeline (Open-Meteo, CC BY 4.0) and weekly weather features per health area.
-- v1 vs v2 experiment with the same time-series cross-validation; see "Does weather help?" in the README.
+- Weather data pipeline: daily rain, temperature and humidity per health area from Open-Meteo (CC BY 4.0), with checks that every point lies in Sri Lanka and every area name matches the dengue data.
+- Weekly weather features (rain in the last 4 weeks and the 4 weeks before, mean temperature and humidity) with a no-leakage unit test.
+- v1 vs v2 comparison with the same time-series cross-validation, logged to MLflow and saved to `reports/v1_vs_v2.csv`.
+
+### Changed
+- README, model card and PRD report the result: weather lowered the average MAE by only 0.75% (rule set beforehand: at least 2% and better in 3 of 5 years), so it was not adopted for one-week forecasts. Next: multi-horizon forecasts in v2.0.0.
 
 ## [1.0.0] - 2026-11-28
 First release: a next-week dengue forecast for 26 Sri Lankan health areas, live on Render.
