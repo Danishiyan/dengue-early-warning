@@ -17,6 +17,7 @@ def make_data() -> pd.DataFrame:
                     "start_date": date,
                     "week_of_year": i + 1,
                     "cases": base + i,
+                    "is_recent": False,
                 }
             )
     return pd.DataFrame(rows)
@@ -69,7 +70,9 @@ def test_missing_week_is_added_as_unknown():
 
 
 def test_lags_never_skip_a_missing_week():
-    out = add_features(add_missing_weeks(make_raw_with_gap()).assign(week_of_year=1))
+    out = add_features(
+        add_missing_weeks(make_raw_with_gap()).assign(week_of_year=1, is_recent=False)
+    )
 
     assert out[["cases", *[f"lag_{k}" for k in range(1, 9)]]].notna().all().all()
     # A keeps weeks 9-20 (12 rows). B loses the 8 weeks whose lags include the gap.

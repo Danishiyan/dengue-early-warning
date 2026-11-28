@@ -33,7 +33,7 @@ Dengue is one of Sri Lanka's biggest public-health problems. Outbreaks follow ra
 temperature with a delay of a few weeks. This project predicts **next week's dengue cases
 per health area** so that health teams could act early.
 
-Goals, users, scope, non-goals and risks are in the [product requirements](docs/PRD.md); what the model is for, how it was tested and where it is weaker are in the [model card](docs/MODEL_CARD.md).
+Goals, users, scope, non-goals and risks are in the [product requirements](docs/PRD.md); what the model is for, how it was tested and where it is weaker are in the [model card](docs/MODEL_CARD.md); decision rules fixed before an experiment runs are in [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 
 ## Planned approach
 1. ✅ Collect weekly dengue cases per health area (see **Data** below)
@@ -166,11 +166,29 @@ Rain creates mosquito breeding sites, so weather should help. I tested it with f
 python -m src.experiment   # v1 and v2 with the same CV -> MLflow runs + reports/v1_vs_v2.csv
 ```
 
+## Early warning: 1, 2 and 4 weeks ahead (v1.2.0)
+Health teams need time to act, so v1.2.0 forecasts 1, 2 and 4 weeks ahead, one model per horizon.
+The decision rules were written in [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md) before any results: use weather (v2) only if
+average MAE is at least 2% lower than without it (v1) AND better in at least 3 of 5 test years.
+
+| Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
+|---|---|---|---|---|---|---|
+| 1 | 11.34 | 10.70 | 10.62 | 0.75% | 2 of 5 | v1 |
+| 2 | 13.02 | 12.20 | 12.10 | 0.82% | 2 of 5 | v1 |
+| 4 | 17.06 | 15.40 | 15.02 | 2.47% | 4 of 5 | **v2** |
+
+![MAE by forecast horizon](reports/figures/11_mae_by_horizon.png)
+
+- Errors grow with the horizon, as expected, but the model's lead over the baseline grows too: 5.6% → 6.3% → 12.0%.
+- Weather only passed the rule at 4 weeks, and only just (2.47% vs the 2% bar). That fits the biology: rain affects
+  mosquito breeding weeks before cases are reported.
+- Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
+
 ## API
-A FastAPI service returns a one-week-ahead forecast for any of the 26 areas.
+A FastAPI service returns a forecast for any of the 26 areas, 1, 2 or 4 weeks ahead.
 
 ```bash
-python -m src.train                 # creates models/model.joblib (once)
+python -m src.train                 # creates models/model_h1.joblib, model_h2.joblib, model_h4.joblib
 uvicorn src.api:app --reload        # start the API
 ```
 Then open **http://127.0.0.1:8000/docs** for interactive documentation.
@@ -181,16 +199,17 @@ Then open **http://127.0.0.1:8000/docs** for interactive documentation.
 |---|---|
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
 | `GET /areas` | The 26 area names |
-| `GET /forecast/{area}` | The latest fully reported week and the forecast for the week after it |
+| `GET /forecast/{area}?weeks_ahead=` | The latest fully reported week and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
 
-Example: `GET /forecast/colombo`
+Example: `GET /forecast/colombo?weeks_ahead=1`
 ```json
 {
   "district": "Colombo",
   "based_on_week": "2026-08-10",
   "cases_that_week": 584,
+  "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 488.3,
+  "forecast_cases": 526.6,
   "weeks_still_being_reported": 4
 }
 ```
@@ -238,7 +257,7 @@ notebooks/      # exploration
 src/            # project code
 tests/          # automated tests
 configs/        # settings (config.yaml: paths, data, evaluation, model, logging)
-docs/           # product requirements (PRD) and model card
+docs/           # product requirements (PRD), model card and experiment plans
 models/         # trained models (not in Git)
 mlruns/         # MLflow experiment runs (not in Git)
 reports/figures # charts

@@ -13,16 +13,23 @@ data:
   start_year: 2010   # earlier years are left out (see EDA in the README)
   recent_weeks: 4    # latest weeks are still being reported, so not trusted
   max_lag: 8         # builds lag_1 ... lag_8
+  horizons: [1, 2, 4]  # forecast 1, 2 and 4 weeks ahead (docs/EXPERIMENT_PLAN.md)
 
 evaluation:
   test_years: [2021, 2022, 2023, 2024, 2025]   # time-series cross-validation
   final_test_year: 2025                         # per-area evaluation + charts
   show_areas: [Colombo, Kandy, Jaffna]
+  weather_rule:             # docs/EXPERIMENT_PLAN.md, fixed before the results
+    min_gain: 0.02          # v2 average MAE at least 2% lower than v1
+    min_years_better: 3     # and lower in at least 3 of the 5 test years
 
 model:
   loss: absolute_error   # same as the metric we report (MAE)
   random_state: 42       # makes training repeatable
-  feature_set: v1        # served by the API. v1 = case history; v2 = + weather
+  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv)
+    1: v1
+    2: v1
+    4: v2
 
 logging:
   level: INFO   # DEBUG shows more detail, WARNING shows only problems

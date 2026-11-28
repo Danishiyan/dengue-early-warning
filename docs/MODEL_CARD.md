@@ -20,7 +20,8 @@
 ## Out of scope
 - Official outbreak declarations or any decision made without human review.
 - Village-level or daily forecasts.
-- Forecasts more than one week ahead.
+- Forecast horizons other than 1, 2 or 4 weeks ahead.
+- Forecasts more than 4 weeks ahead.
 - Use outside Sri Lanka or with data in a different format.
 
 ## Data
@@ -71,7 +72,18 @@ Four weekly weather features per area (Open-Meteo, CC BY 4.0) were tested with t
 | Gampaha, 2025 | 20.3 | 23.1 | 24.0 |
 | Trincomalee, 2025 | 5.2 | 5.4 | 5.3 |
 
-Decision: **not adopted**; the served model stays v1 (`model.feature_set: v1` in the config). Weather helped most in the 2023 outbreak year, which suggests its value lies in longer forecast horizons.
+Decision: **not adopted**; the 1-week model stays on the v1 feature set (`model.serve: {1: v1, 2: v1, 4: v2}` in the config). Weather helped most in the 2023 outbreak year, which suggests its value lies in longer forecast horizons.
+
+## Forecast horizons (v1.2)
+v1.2.0 adds 1-, 2- and 4-week-ahead forecasts. Each horizon is a **separate model** trained directly on that horizon's target (the direct strategy, not recursive one-step forecasts, which would compound errors). Training uses only rows whose target week is fully reported, and the weather rule above is re-run per horizon to choose its feature set:
+
+| Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
+|---|---|---|---|---|---|---|
+| 1 | 11.34 | 10.70 | 10.62 | 0.75% | 2 of 5 | v1 |
+| 2 | 13.02 | 12.20 | 12.10 | 0.82% | 2 of 5 | v1 |
+| 4 | 17.06 | 15.40 | 15.02 | 2.47% | 4 of 5 | **v2** |
+
+Weather only passes the pre-registered rule at 4 weeks, consistent with rain affecting mosquito breeding weeks before cases are reported.
 
 ## Fairness and risk
 - **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Adding weather (v1.1) did not fix this (Colombo 35.8, Gampaha 24.0, both still worse than the baseline), so users in these areas should rely on the baseline or other signals.
@@ -80,8 +92,8 @@ Decision: **not adopted**; the served model stays v1 (`model.feature_set: v1` in
 - No personal data is used; all data is aggregated counts per area and week.
 
 ## Limitations and next steps
-- Weather adds little to one-week-ahead forecasts (v1.1 experiment above).
-- v1.2.0: forecast 1, 2 and 4 weeks ahead, with and without weather, with the decision rule written before running.
+- Weather adds little to one-week-ahead forecasts (v1.1 experiment above); it only passes the rule at 4 weeks (v1.2).
+- Before v1.2.0 the final model also trained on 26 rows (week of 2026-08-10) whose target week was still being reported. Fixed; cross-validation results are unchanged because those rows are from 2026.
 - Try predicting the % change for large areas, where absolute errors are biggest.
 - Compare every new version against v1 in MLflow (runs tagged `version = v1` / `v2`).
 
@@ -90,3 +102,4 @@ Decision: **not adopted**; the served model stays v1 (`model.feature_set: v1` in
 |---|---|---|
 | v1 | Nov 2026 | First model card: case-history features only |
 | v1.1 | Nov 2026 | Weather features tested; not adopted (0.75% lower MAE, below the 2% rule) |
+| v1.2 | Nov 2026 | 1-, 2- and 4-week-ahead forecasts, one model per horizon; weather adopted only at 4 weeks |
