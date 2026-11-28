@@ -8,6 +8,8 @@ Forecasting next week’s dengue cases for 26 Sri Lankan health areas from Minis
 
 > Project 2 of my AI/ML portfolio · v1 deployed on Render · Azure deployment planned.
 
+![Live demo: calling the forecast API on Render](reports/figures/10_live_demo.gif)
+
 ## Architecture
 
 ```mermaid
