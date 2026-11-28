@@ -59,18 +59,34 @@ The model beats the baseline in **23 of 26** areas. It is worse in three:
 
 Full table: `reports/error_by_area_2025.csv`.
 
+## Weather experiment (v1.1)
+Four weekly weather features per area (Open-Meteo, CC BY 4.0) were tested with the same time-series CV. Rule set before the test: adopt only if the average MAE is ≥ 2% lower than v1 and lower in ≥ 3 of 5 years.
+
+| | Baseline | v1 | v2 (+ weather) |
+|---|---|---|---|
+| Average MAE 2021–2025 | 11.3 | 10.7 | 10.6 (0.75% lower than v1) |
+| Years better than v1 | | | 2 of 5 (2023, 2024) |
+| 2023 (largest outbreak) | 18.0 | 18.1 | 17.7 |
+| Colombo, 2025 | 35.3 | 36.8 | 35.8 |
+| Gampaha, 2025 | 20.3 | 23.1 | 24.0 |
+| Trincomalee, 2025 | 5.2 | 5.4 | 5.3 |
+
+Decision: **not adopted**; the served model stays v1 (`model.feature_set: v1` in the config). Weather helped most in the 2023 outbreak year, which suggests its value lies in longer forecast horizons.
+
 ## Fairness and risk
-- **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Users in these areas should rely on the baseline or other signals until v2 improves them.
+- **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Adding weather (v1.1) did not fix this (Colombo 35.8, Gampaha 24.0, both still worse than the baseline), so users in these areas should rely on the baseline or other signals.
 - **Outbreak years.** In 2023, the biggest outbreak year, the model was no better than the baseline. Case history alone cannot anticipate sudden spikes.
 - **Reporting quality.** The newest 4 weeks are still being reported, so the API forecasts from each area's latest fully reported week (`based_on_week`) and says how many weeks are pending (`weeks_still_being_reported`). Because of this delay, the forecast is for a week that has usually already started.
 - No personal data is used; all data is aggregated counts per area and week.
 
-## Limitations and next steps (v2)
-- No weather inputs yet; rainfall and temperature lead dengue by a few weeks and are planned for v2.
+## Limitations and next steps
+- Weather adds little to one-week-ahead forecasts (v1.1 experiment above).
+- v2.0.0: forecast 1, 2 and 4 weeks ahead, with and without weather, with the decision rule written before running.
 - Try predicting the % change for large areas, where absolute errors are biggest.
-- Re-evaluate against these v1 numbers in MLflow (runs tagged `version = v1`).
+- Compare every new version against v1 in MLflow (runs tagged `version = v1` / `v2`).
 
 ## Versioning
 | Version | Date | Change |
 |---|---|---|
 | v1 | Nov 2026 | First model card: case-history features only |
+| v1.1 | Nov 2026 | Weather features tested; not adopted (0.75% lower MAE, below the 2% rule) |
