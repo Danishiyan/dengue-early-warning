@@ -13,6 +13,7 @@ data:
   start_year: 2010   # earlier years are left out (see EDA in the README)
   recent_weeks: 4    # latest weeks are still being reported, so not trusted
   max_lag: 8         # builds lag_1 ... lag_8
+  horizons: [1, 2, 4]  # forecast 1, 2 and 4 weeks ahead (docs/EXPERIMENT_PLAN.md)
 
 evaluation:
   test_years: [2021, 2022, 2023, 2024, 2025]   # time-series cross-validation

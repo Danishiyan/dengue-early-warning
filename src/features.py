@@ -17,6 +17,7 @@ FEATURES_CSV = CONFIG["paths"]["features_csv"]
 START_YEAR = CONFIG["data"]["start_year"]
 RECENT_WEEKS = CONFIG["data"]["recent_weeks"]
 LAGS = range(1, CONFIG["data"]["max_lag"] + 1)
+HORIZONS = CONFIG["data"]["horizons"]
 WEATHER_CSV = CONFIG["paths"]["weather_daily"]
 WINDOW = CONFIG["weather"]["window_weeks"]
 WEATHER_FEATURES = ["rain_recent", "rain_before", "temp_recent", "humidity_recent"]
@@ -73,6 +74,13 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     df["week_cos"] = np.cos(angle)
 
     df["target"] = by_area.shift(-1)
+    # One target per horizon: cases h weeks later in the same area (1 row = 1 week,
+    # guaranteed by add_missing_weeks). A target is only trusted if its week is fully
+    # reported; past the end of the data the week is unknown, so it counts as not reported.
+    reported = ~df["is_recent"]
+    for h in HORIZONS:
+        df[f"target_h{h}"] = by_area.shift(-h)
+        df[f"target_h{h}_reported"] = reported.groupby(df["district"]).shift(-h).eq(True)
     # Drop rows whose own week or any lag week is missing (see add_missing_weeks).
     return df.dropna(subset=["cases", *[f"lag_{k}" for k in LAGS]]).reset_index(drop=True)
 
