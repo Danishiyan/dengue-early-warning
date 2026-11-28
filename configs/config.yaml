@@ -4,6 +4,7 @@
 paths:
   raw_rda: data/raw/srilanka_weekly_data.rda
   raw_csv: data/raw/dengue_weekly.csv
+  weather_daily: data/external/weather_daily.csv
   features_csv: data/processed/features.csv
   model: models/model.joblib
   reports: reports
