@@ -12,7 +12,7 @@ import pandas as pd
 
 from src.config import PROJECT_ROOT, load_config
 from src.log import setup_logging
-from src.train import FEATURES, cross_validate, load_training_data
+from src.train import FEATURE_SETS, cross_validate, load_training_data
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def log_results(
     return run_ids
 
 
-def experiment_params() -> dict[str, dict]:
+def experiment_params(feature_set: str) -> dict[str, dict]:
     """The settings behind each run, read from the config."""
     config = load_config()
     data = {
@@ -66,19 +66,34 @@ def experiment_params() -> dict[str, dict]:
             "loss": config["model"]["loss"],
             "random_state": config["model"]["random_state"],
             "max_lag": config["data"]["max_lag"],
-            "n_features": len(FEATURES),
+            "feature_set": feature_set,
+            "n_features": len(FEATURE_SETS[feature_set]),
         },
     }
 
 
 if __name__ == "__main__":
     setup_logging()
-    results = cross_validate(load_training_data())
+    data = load_training_data()
+    v1 = cross_validate(data, FEATURE_SETS["v1"])
+    v2 = cross_validate(data, FEATURE_SETS["v2"])
+
     MLRUNS_DIR.mkdir(exist_ok=True)
-    run_ids = log_results(
-        results,
-        experiment_params(),
-        tracking_uri=f"sqlite:///{MLRUNS_DIR / 'mlflow.db'}",
-        artifact_dir=MLRUNS_DIR / "artifacts",
+    store = {
+        "tracking_uri": f"sqlite:///{MLRUNS_DIR / 'mlflow.db'}",
+        "artifact_dir": MLRUNS_DIR / "artifacts",
+    }
+    log_results(v1, experiment_params("v1"), **store, version="v1")
+    log_results(v2[["model"]], experiment_params("v2"), **store, version="v2")
+
+    comparison = pd.DataFrame(
+        {
+            "baseline_last_week": v1["baseline_last_week"],
+            "v1_model": v1["model"],
+            "v2_model": v2["model"],
+        }
     )
-    logger.info("Runs: %s", run_ids)
+    comparison.loc["average"] = comparison.mean()
+    comparison = comparison.round(1)
+    comparison.to_csv(PROJECT_ROOT / "reports" / "v1_vs_v2.csv")
+    logger.info("MAE by test year (lower is better):\n%s", comparison.to_string())

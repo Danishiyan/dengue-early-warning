@@ -8,21 +8,26 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 
 from src.baselines import REPORTS_DIR, mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
-from src.features import FEATURES_CSV, LAGS
+from src.features import FEATURES_CSV, LAGS, WEATHER_FEATURES
 from src.log import setup_logging
 
 logger = logging.getLogger(__name__)
 
 CONFIG = load_config()
 MODEL_PATH = CONFIG["paths"]["model"]
-FEATURES = [
-    "cases",
-    *[f"lag_{k}" for k in LAGS],
-    "rolling_mean_4",
-    "week_sin",
-    "week_cos",
-    "district",
-]
+# v1 = case history only; v2 = v1 + weather. Compared with the same CV in src.experiment.
+FEATURE_SETS = {
+    "v1": [
+        "cases",
+        *[f"lag_{k}" for k in LAGS],
+        "rolling_mean_4",
+        "week_sin",
+        "week_cos",
+        "district",
+    ],
+}
+FEATURE_SETS["v2"] = [*FEATURE_SETS["v1"], *WEATHER_FEATURES]
+FEATURES = FEATURE_SETS[CONFIG["model"]["feature_set"]]  # the set the API serves
 
 
 def load_training_data() -> pd.DataFrame:
@@ -42,16 +47,19 @@ def make_model() -> HistGradientBoostingRegressor:
     )
 
 
-def cross_validate(df: pd.DataFrame) -> pd.DataFrame:
-    """Train on earlier years, test on each year; compare with 'same as last week'."""
+def cross_validate(df: pd.DataFrame, features: list[str] = FEATURES) -> pd.DataFrame:
+    """Train on earlier years, test on each year, for the given feature set.
+
+    Compare with 'same as last week'.
+    """
     rows = []
     for year, train, test in time_series_folds(df):
-        model = make_model().fit(train[FEATURES], train["target"])
+        model = make_model().fit(train[features], train["target"])
         rows.append(
             {
                 "test_year": year,
                 "baseline_last_week": mae(test["target"], test["cases"]),
-                "model": mae(test["target"], model.predict(test[FEATURES])),
+                "model": mae(test["target"], model.predict(test[features])),
             }
         )
     return pd.DataFrame(rows).set_index("test_year").round(1)
