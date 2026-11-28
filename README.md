@@ -46,7 +46,7 @@ Goals, users, scope, non-goals and risks are in the [product requirements](docs/
 8. ✅ Package with Docker (see **Run with Docker** below)
 9. ✅ CI with GitHub Actions: Ruff lint, pytest and a Docker build on every push and PR to `main`
 10. ✅ Deploy to the cloud: live on Render (see **Deployment** below); Azure Container Apps planned
-11. ⏭️ v2.0.0: forecast 1, 2 and 4 weeks ahead, each with and without weather
+11. ⏭️ v1.2.0: forecast 1, 2 and 4 weeks ahead, each with and without weather
 
 ## Data
 | | |
@@ -160,7 +160,7 @@ Rain creates mosquito breeding sites, so weather should help. I tested it with f
 
 **Result: weather did not pass.** It lowered the average error by only 0.75% (10.70 → 10.62) and was better in 2 of 5 years and 8 of 26 areas in 2025, so the live API still uses v1. It did not fix the two biggest areas either: Colombo 36.8 → 35.8 (still worse than the baseline's 35.3) and Gampaha 23.1 → 24.0.
 
-**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.7 vs 18.0). Rain matters most while an outbreak is building, which takes weeks. **Next (v2.0.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.7 vs 18.0). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
 
 ```bash
 python -m src.experiment   # v1 and v2 with the same CV -> MLflow runs + reports/v1_vs_v2.csv

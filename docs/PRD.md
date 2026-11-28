@@ -27,7 +27,7 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 - FastAPI service in a Docker image, tested in GitHub Actions CI.
 
 ## 5. Non-goals (not in v1)
-- Forecasts more than one week ahead (planned for **v2.0.0**).
+- Forecasts more than one week ahead (planned for **v1.2.0**).
 - Daily or village-level forecasts.
 - A public website or mobile app for the general public.
 - An official warning system: forecasts support people's decisions; they do not replace them.
@@ -46,4 +46,4 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 |---|---|
 | v1.0.0 | Current model + API, live on Render, model card, CI with container smoke test |
 | v1.1.0 | Weather features tested with a rule set in advance; not adopted for 1-week forecasts |
-| v2.0.0 | Forecasts 1, 2 and 4 weeks ahead, each with and without weather |
+| v1.2.0 | Forecasts 1, 2 and 4 weeks ahead, each with and without weather |
