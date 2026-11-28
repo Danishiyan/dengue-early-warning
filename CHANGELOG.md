@@ -15,7 +15,7 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 - 4-week forecasts use weather features (2.47% lower MAE, better in 4 of 5 years); 1- and 2-week forecasts do not.
 ### Fixed
-- Final models no longer train on rows whose target week is still being reported (26 rows, week of 2026-08-10).
+- Final models no longer train on rows whose target week is still being reported (26 rows, week of 2026-08-10). This raises recent forecasts; for example Colombo's 1-week forecast moves from about 488 to 527 on the same machine, because the old model learned from a target week that was only partly reported.
 
 ## [1.1.0] - 2026-11-28
 Weather experiment. The live API still serves the v1 model.
