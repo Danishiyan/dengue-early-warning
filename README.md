@@ -37,7 +37,7 @@ Goals, users, scope, non-goals and risks are in the [product requirements](docs/
 
 ## Planned approach
 1. ✅ Collect weekly dengue cases per health area (see **Data** below)
-2. ⏭️ v2: join weekly weather per district (rainfall, temperature, humidity)
+2. ✅ v1.1.0: join weekly weather per area (rain, temperature, humidity) and test it against v1 (see **Does weather help?** below)
 3. ✅ Explore the data (EDA) — see findings below
 4. ✅ Build time-series features (lags 1–8, 4-week rolling mean, week-of-year sin/cos) with unit tests
 5. ✅ Simple baselines with time-series cross-validation (see **Baselines** below)
@@ -46,6 +46,7 @@ Goals, users, scope, non-goals and risks are in the [product requirements](docs/
 8. ✅ Package with Docker (see **Run with Docker** below)
 9. ✅ CI with GitHub Actions: Ruff lint, pytest and a Docker build on every push and PR to `main`
 10. ✅ Deploy to the cloud: live on Render (see **Deployment** below); Azure Container Apps planned
+11. ⏭️ v2.0.0: forecast 1, 2 and 4 weeks ahead, each with and without weather
 
 ## Data
 | | |
@@ -56,6 +57,8 @@ Goals, users, scope, non-goals and risks are in the [product requirements](docs/
 | **Size** | 26,753 rows · columns `year, week, start_date, end_date, district, cases` |
 | **Quality checks** | 0 missing values · 0 duplicate (year, week, area) rows · two date formats in the source, unified while loading |
 
+**Weather (v1.1.0 experiment):** daily rain, mean temperature and mean humidity for each area's main town from the [Open-Meteo historical weather API](https://open-meteo.com/en/docs/historical-weather-api) (weather data by Open-Meteo.com, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), October 2009 to two days ago, turned into weekly features. Each point was checked to lie inside Sri Lanka (the place-name lookup first put Matara in Indonesia).
+
 The data is **not stored in this repo**. One command downloads it and converts it to CSV:
 
 ```bash
@@ -63,6 +66,8 @@ pip install -r requirements.txt
 python -m src.download_data
 # -> data/raw/srilanka_weekly_data.rda (original)
 # -> data/raw/dengue_weekly.csv       (tidy CSV)
+python -m src.download_weather
+# -> data/external/weather_daily.csv (26 areas x daily weather)
 ```
 
 ## Key findings from exploration (EDA)
@@ -138,6 +143,28 @@ mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db   # open http://127.0.0
 ![MLflow comparing the v1 baseline and model runs](reports/figures/09_mlflow_compare.png)
 
 Runs are stored locally in `mlruns/` (not in Git).
+
+## Does weather help? (v1.1.0)
+Rain creates mosquito breeding sites, so weather should help. I tested it with four weekly features per area: rain in the last 4 weeks, rain in the 4 weeks before that, and mean temperature and humidity over the last 4 weeks. Every feature uses only the current week and earlier weeks (a unit test changes the last week's rain and checks that no earlier row moves).
+
+**The rule was fixed before running the test:** use weather only if the average MAE is at least 2% lower than v1 **and** lower in at least 3 of the 5 test years.
+
+| Test year | Same as last week | v1 (case history) | v2 (+ weather) |
+|---|---|---|---|
+| 2021 | 7.1 | **6.8** | 6.9 |
+| 2022 | 12.1 | **10.9** | 11.0 |
+| 2023 | 18.0 | 18.1 | **17.7** |
+| 2024 | 10.7 | 9.5 | **9.3** |
+| 2025 | 8.8 | 8.2 | 8.2 |
+| **Average** | 11.3 | 10.7 | **10.6** |
+
+**Result: weather did not pass.** It lowered the average error by only 0.75% (10.70 → 10.62) and was better in 2 of 5 years and 8 of 26 areas in 2025, so the live API still uses v1. It did not fix the two biggest areas either: Colombo 36.8 → 35.8 (still worse than the baseline's 35.3) and Gampaha 23.1 → 24.0.
+
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.7 vs 18.0). Rain matters most while an outbreak is building, which takes weeks. **Next (v2.0.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+
+```bash
+python -m src.experiment   # v1 and v2 with the same CV -> MLflow runs + reports/v1_vs_v2.csv
+```
 
 ## API
 A FastAPI service returns a one-week-ahead forecast for any of the 26 areas.

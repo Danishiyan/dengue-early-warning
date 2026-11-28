@@ -24,10 +24,11 @@ COPY --chown=appuser:appuser configs/ configs/
 COPY --chown=appuser:appuser src/ src/
 USER appuser
 
-# Build-time pipeline: download data -> build features -> train model.
+# Build-time pipeline: download dengue + weather data -> build features -> train model.
 # reports/ is excluded by .dockerignore, but train.py writes its CV results there.
 RUN mkdir -p reports \
     && python -m src.download_data \
+    && python -m src.download_weather \
     && python -m src.features \
     && python -m src.train
 

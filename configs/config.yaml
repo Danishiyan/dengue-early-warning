@@ -4,6 +4,7 @@
 paths:
   raw_rda: data/raw/srilanka_weekly_data.rda
   raw_csv: data/raw/dengue_weekly.csv
+  weather_daily: data/external/weather_daily.csv
   features_csv: data/processed/features.csv
   model: models/model.joblib
   reports: reports
@@ -21,6 +22,43 @@ evaluation:
 model:
   loss: absolute_error   # same as the metric we report (MAE)
   random_state: 42       # makes training repeatable
+  feature_set: v1        # served by the API. v1 = case history; v2 = + weather
 
 logging:
   level: INFO   # DEBUG shows more detail, WARNING shows only problems
+
+# v2: weather per health area from the Open-Meteo archive (data licence CC BY 4.0).
+# One point per area: its main town. Coordinates from the Open-Meteo geocoder,
+# each checked by hand (the geocoder first placed Matara in Indonesia).
+weather:
+  url: https://archive-api.open-meteo.com/v1/archive
+  start_date: "2009-10-01"   # a few months before 2010 so early lags are filled
+  window_weeks: 4            # weather features sum/average blocks of 4 weeks
+  variables: [precipitation_sum, temperature_2m_mean, relative_humidity_2m_mean]
+  locations:                 # [latitude, longitude]
+    Ampara: [7.30, 81.68]
+    Anuradhapura: [8.31, 80.41]
+    Badulla: [6.98, 81.06]
+    Batticaloa: [7.71, 81.69]
+    Colombo: [6.94, 79.85]
+    Galle: [6.05, 80.21]
+    Gampaha: [7.09, 79.99]
+    Hambanthota: [6.12, 81.12]
+    Jaffna: [9.67, 80.01]
+    Kalmune: [7.41, 81.83]
+    Kalutara: [6.58, 79.96]
+    Kandy: [7.29, 80.63]
+    Kegalle: [7.25, 80.34]
+    Kilinochchi: [9.40, 80.40]
+    Kurunegala: [7.48, 80.37]
+    Mannar: [8.99, 79.88]
+    Matale: [7.47, 80.62]
+    Matara: [5.95, 80.54]
+    Monaragala: [6.87, 81.35]
+    Mullaitivu: [9.27, 80.81]
+    NuwaraEliya: [6.97, 80.78]
+    Polonnaruwa: [7.94, 81.00]
+    Puttalam: [8.04, 79.83]
+    Ratnapura: [6.69, 80.40]
+    Trincomalee: [8.58, 81.23]
+    Vavuniya: [8.75, 80.50]

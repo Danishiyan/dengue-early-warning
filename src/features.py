@@ -17,6 +17,9 @@ FEATURES_CSV = CONFIG["paths"]["features_csv"]
 START_YEAR = CONFIG["data"]["start_year"]
 RECENT_WEEKS = CONFIG["data"]["recent_weeks"]
 LAGS = range(1, CONFIG["data"]["max_lag"] + 1)
+WEATHER_CSV = CONFIG["paths"]["weather_daily"]
+WINDOW = CONFIG["weather"]["window_weeks"]
+WEATHER_FEATURES = ["rain_recent", "rain_before", "temp_recent", "humidity_recent"]
 
 
 def add_missing_weeks(df: pd.DataFrame) -> pd.DataFrame:
@@ -74,10 +77,55 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     return df.dropna(subset=["cases", *[f"lag_{k}" for k in LAGS]]).reset_index(drop=True)
 
 
+def weekly_weather(daily: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """Put each day's weather into the dengue reporting week that contains it.
+
+    Uses every reporting week in the raw data (including 2009), so the first
+    weeks of 2010 still have earlier weeks for their weather features.
+    Rain is summed over the week; temperature and humidity are averaged.
+    A week with fewer than 7 days of weather is set to NaN, because a partial
+    week would understate its rain.
+    """
+    weeks = raw[["start_date", "end_date"]].drop_duplicates("start_date").sort_values("start_date")
+    tagged = pd.merge_asof(daily.sort_values("date"), weeks, left_on="date", right_on="start_date")
+    tagged = tagged[tagged["date"] <= tagged["end_date"]]
+    weekly = (
+        tagged.groupby(["district", "start_date"])
+        .agg(
+            rain=("precipitation_sum", "sum"),
+            temp=("temperature_2m_mean", "mean"),
+            humidity=("relative_humidity_2m_mean", "mean"),
+            days=("date", "size"),
+        )
+        .reset_index()
+    )
+    weekly.loc[weekly["days"] < 7, ["rain", "temp", "humidity"]] = np.nan
+    return weekly.drop(columns="days")
+
+
+def add_weather_features(weekly: pd.DataFrame) -> pd.DataFrame:
+    """Rolling weather summaries per area, using only week t and earlier weeks."""
+    weekly = weekly.sort_values(["district", "start_date"]).reset_index(drop=True)
+    by_area = weekly.groupby("district")
+
+    weekly["rain_recent"] = by_area["rain"].transform(lambda s: s.rolling(WINDOW).sum())
+    weekly["temp_recent"] = by_area["temp"].transform(lambda s: s.rolling(WINDOW).mean())
+    weekly["humidity_recent"] = by_area["humidity"].transform(lambda s: s.rolling(WINDOW).mean())
+    weekly["rain_before"] = weekly.groupby("district")["rain_recent"].shift(WINDOW)
+    return weekly[["district", "start_date", *WEATHER_FEATURES]]
+
+
 if __name__ == "__main__":
     setup_logging()
     raw = pd.read_csv(RAW_CSV, parse_dates=["start_date", "end_date"])
     data = add_features(clean(raw))
+
+    daily = pd.read_csv(WEATHER_CSV, parse_dates=["date"])
+    weather = add_weather_features(weekly_weather(daily, raw))
+    data = data.merge(weather, on=["district", "start_date"], how="left")
+    missing = data[WEATHER_FEATURES].isna().sum()
+    if missing.any():
+        logger.warning("Rows without weather features:\n%s", missing.to_string())
 
     FEATURES_CSV.parent.mkdir(parents=True, exist_ok=True)
     data.to_csv(FEATURES_CSV, index=False)
