@@ -15,7 +15,7 @@ Weather experiment. The live API still serves the v1 model.
 - v1 vs v2 comparison with the same time-series cross-validation, logged to MLflow and saved to `reports/v1_vs_v2.csv`.
 
 ### Changed
-- README, model card and PRD report the result: weather lowered the average MAE by only 0.75% (rule set beforehand: at least 2% and better in 3 of 5 years), so it was not adopted for one-week forecasts. Next: multi-horizon forecasts in v2.0.0.
+- README, model card and PRD report the result: weather lowered the average MAE by only 0.75% (rule set beforehand: at least 2% and better in 3 of 5 years), so it was not adopted for one-week forecasts. Next: multi-horizon forecasts in v1.2.0.
 
 ## [1.0.0] - 2026-11-28
 First release: a next-week dengue forecast for 26 Sri Lankan health areas, live on Render.

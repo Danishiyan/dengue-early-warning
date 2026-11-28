@@ -81,7 +81,7 @@ Decision: **not adopted**; the served model stays v1 (`model.feature_set: v1` in
 
 ## Limitations and next steps
 - Weather adds little to one-week-ahead forecasts (v1.1 experiment above).
-- v2.0.0: forecast 1, 2 and 4 weeks ahead, with and without weather, with the decision rule written before running.
+- v1.2.0: forecast 1, 2 and 4 weeks ahead, with and without weather, with the decision rule written before running.
 - Try predicting the % change for large areas, where absolute errors are biggest.
 - Compare every new version against v1 in MLflow (runs tagged `version = v1` / `v2`).
 
