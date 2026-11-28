@@ -1,7 +1,7 @@
 import mlflow
 import pandas as pd
 
-from src.experiment import EXPERIMENT, log_results
+from src.experiment import EXPERIMENT, log_results, weather_wins
 
 
 def test_log_results_creates_one_run_per_method(tmp_path):
@@ -28,3 +28,21 @@ def test_log_results_creates_one_run_per_method(tmp_path):
 
     baseline_run = runs[runs["run_id"] == run_ids["baseline_last_week"]].iloc[0]
     assert "params.loss" not in runs.columns or pd.isna(baseline_run["params.loss"])
+
+
+def test_weather_rule_rejects_the_v1_1_result():
+    v1 = pd.Series([6.8, 10.9, 18.1, 9.5, 8.2])
+    v2 = pd.Series([6.9, 11.0, 17.7, 9.3, 8.2])  # 0.75% lower, 2 of 5 years
+    assert not weather_wins(v1, v2)
+
+
+def test_weather_rule_accepts_a_clear_win():
+    v1 = pd.Series([10.0, 10.0, 10.0, 10.0, 10.0])
+    v2 = pd.Series([9.5, 9.6, 9.7, 10.1, 9.8])  # 2.6% lower, 4 of 5 years
+    assert weather_wins(v1, v2)
+
+
+def test_weather_rule_needs_both_conditions():
+    v1 = pd.Series([10.0] * 5)
+    big_one_year = pd.Series([5.0, 10.1, 10.1, 10.1, 10.1])  # big average gain, 1 year
+    assert not weather_wins(v1, big_one_year)

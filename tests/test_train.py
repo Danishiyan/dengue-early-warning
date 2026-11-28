@@ -1,7 +1,7 @@
 """Guard the lessons learned while building the model."""
 
 from src.features import WEATHER_FEATURES
-from src.train import FEATURE_SETS, FEATURES
+from src.train import FEATURE_SETS, FEATURES, load_training_data
 
 
 def test_model_sees_current_week():
@@ -25,3 +25,10 @@ def test_v1_has_no_weather():
 def test_target_is_in_no_feature_set():
     for features in FEATURE_SETS.values():
         assert "target" not in features
+
+
+def test_training_targets_are_fully_reported():
+    for h in (1, 2, 4):
+        df = load_training_data(h)
+        assert df[f"target_h{h}_reported"].all()
+        assert (df["target"] == df[f"target_h{h}"]).all()

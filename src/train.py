@@ -30,10 +30,16 @@ FEATURE_SETS["v2"] = [*FEATURE_SETS["v1"], *WEATHER_FEATURES]
 FEATURES = FEATURE_SETS[CONFIG["model"]["feature_set"]]  # the set the API serves
 
 
-def load_training_data() -> pd.DataFrame:
-    """Rows we can learn from: known target, not in the untrusted recent weeks."""
+def load_training_data(horizon: int = 1) -> pd.DataFrame:
+    """Rows we can learn from for one forecast horizon.
+
+    `target` becomes cases `horizon` weeks later. A row is kept only if that target
+    week is fully reported, so no label comes from a week that is still arriving.
+    """
     df = pd.read_csv(FEATURES_CSV, parse_dates=["start_date"])
-    df = df[~df["is_recent"]].dropna(subset=["target"])
+    target = f"target_h{horizon}"
+    df = df[df[f"{target}_reported"] & df[target].notna()].copy()
+    df["target"] = df[target]
     df["district"] = df["district"].astype("category")
     return df
 
