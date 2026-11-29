@@ -19,7 +19,8 @@ SHOW_AREAS = CONFIG["evaluation"]["show_areas"]
 
 def predict_test_year(df: pd.DataFrame, year: int = TEST_YEAR) -> pd.DataFrame:
     """Train on years before `year`, predict every week of `year`."""
-    train, test = df[df["year"] < year], df[df["year"] == year].copy()
+    test = df[df["year"] == year].copy()
+    train = df[(df["year"] < year) & (df["target_week"] < test["start_date"].min())]
     model = make_model().fit(train[FEATURES], train["target"])
     test["pred_model"] = model.predict(test[FEATURES])
     test["pred_last_week"] = test["cases"]

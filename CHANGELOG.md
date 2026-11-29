@@ -5,6 +5,19 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.2.1] - 2026-11-29
+### Fixed
+- Cross-validation leak: the last 1–4 weeks of each training year (26 rows × horizon per fold) had labels inside the
+  test year. Training rows are now kept only if their label week starts before the test year.
+- Label weeks use the actual next reporting dates (reporting weeks are not always 7 days).
+- Model choice uses unrounded MAE; per-year MAE was rounded to 0.1 before the decision.
+### Changed
+- 4-week forecasts still use v2 (case history + weather). With the corrected cross-validation, weather passes the
+  rule at 4 weeks only narrowly: 2.56% lower MAE and better in 3 of 5 years, where one of the three wins (2022)
+  is 0.05 cases per week. Rounded to 0.1 cases it would be 2 of 5. 1- and 2-week forecasts keep v1.
+- Corrected published results: model vs baseline 5.2% / 6.1% / 11.9% lower MAE at 1 / 2 / 4 weeks; 21 of 26 areas in 2025.
+- Config: `paths.model` replaced by `paths.models_dir`; removed reports/v1_vs_v2.csv (see reports/horizons_by_year.csv).
 ### Documentation
 - Model card: non-smooth horizon paths, point forecasts only, retraining at build time.
 

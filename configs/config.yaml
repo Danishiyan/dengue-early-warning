@@ -6,7 +6,7 @@ paths:
   raw_csv: data/raw/dengue_weekly.csv
   weather_daily: data/external/weather_daily.csv
   features_csv: data/processed/features.csv
-  model: models/model.joblib
+  models_dir: models
   reports: reports
 
 data:
@@ -26,7 +26,7 @@ evaluation:
 model:
   loss: absolute_error   # same as the metric we report (MAE)
   random_state: 42       # makes training repeatable
-  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv)
+  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv); v1.2.1: weather passes only at 4 weeks
     1: v1
     2: v1
     4: v2

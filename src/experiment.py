@@ -132,13 +132,14 @@ if __name__ == "__main__":
                 "v2": round(means["v2"], 2),
                 "weather_gain_pct": round((1 - means["v2"] / means["v1"]) * 100, 2),
                 "v2_years_better": int((table["v2"] < table["v1"]).sum()),
+                "v2_years_better_rounded": int((table["v2"].round(1) < table["v1"].round(1)).sum()),
                 "chosen": chosen,
                 "beats_baseline": bool(means[chosen] < means["baseline"]),
             }
         )
 
     reports = PROJECT_ROOT / "reports"
-    pd.concat(by_year).to_csv(reports / "horizons_by_year.csv")
+    pd.concat(by_year).round(2).to_csv(reports / "horizons_by_year.csv")
     summary = pd.DataFrame(summary)
     summary.to_csv(reports / "horizons_summary.csv", index=False)
     plot_horizons(summary, reports / "figures" / "11_mae_by_horizon.png")

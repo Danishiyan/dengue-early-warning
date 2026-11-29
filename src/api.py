@@ -19,7 +19,7 @@ app = FastAPI(
         "Forecasts dengue cases for 26 Sri Lankan health areas, 1, 2 or 4 weeks after "
         "the latest fully reported week."
     ),
-    version="1.2.0",
+    version="1.2.1",
 )
 
 
