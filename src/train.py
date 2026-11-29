@@ -1,12 +1,14 @@
 """Train a gradient boosting model and compare it with the best baseline."""
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import joblib
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
+from src.anomalies import RAIN_ANOMALY_FEATURES, add_rain_anomalies
 from src.baselines import REPORTS_DIR, mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
 from src.features import FEATURES_CSV, HORIZONS, LAGS, WEATHER_BLOCK_FEATURES, WEATHER_FEATURES
@@ -31,6 +33,11 @@ FEATURE_SETS = {
 FEATURE_SETS["v2"] = [*FEATURE_SETS["v1"], *WEATHER_FEATURES]
 # v1.4 variant A (docs/EXPERIMENT_PLAN.md): not trained or evaluated until selection (piece 3).
 FEATURE_SETS["v3a"] = [*FEATURE_SETS["v1"], *WEATHER_BLOCK_FEATURES]
+# v1.4 variant B: v3a + rain anomalies. Not wired into evaluate.py, experiment.py, the API or
+# model.serve yet. Any future use outside cross_validate's fold_transform must apply
+# add_rain_anomalies the same way (fold-aware, training years only).
+FEATURE_SETS["v3b"] = [*FEATURE_SETS["v3a"], *RAIN_ANOMALY_FEATURES]
+FOLD_TRANSFORMS = {"v3b": add_rain_anomalies}
 SERVE = {int(h): name for h, name in CONFIG["model"]["serve"].items()}  # horizon -> feature set
 FEATURES = FEATURE_SETS[SERVE[1]]  # 1-week set (used by evaluate.py and the CV defaults)
 
@@ -75,13 +82,23 @@ def make_model() -> HistGradientBoostingRegressor:
     )
 
 
-def cross_validate(df: pd.DataFrame, features: list[str] = FEATURES) -> pd.DataFrame:
+def cross_validate(
+    df: pd.DataFrame,
+    features: list[str] = FEATURES,
+    fold_transform: Callable[[pd.DataFrame, pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]]
+    | None = None,
+) -> pd.DataFrame:
     """Train on earlier years, test on each year, for the given feature set.
 
-    Compare with 'same as last week'.
+    Compare with 'same as last week'. fold_transform, if given, is applied to (train, test)
+    inside each fold, after the split and before fitting (e.g. add_rain_anomalies, which must
+    only ever see each fold's own training years). Default None keeps every existing result
+    identical to before fold_transform existed.
     """
     rows = []
     for year, train, test in time_series_folds(df):
+        if fold_transform is not None:
+            train, test = fold_transform(train, test)
         model = make_model().fit(train[features], train["target"])
         rows.append(
             {
