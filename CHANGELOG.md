@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Documentation
+- Model card: non-smooth horizon paths, point forecasts only, retraining at build time.
 
 ## [1.2.0] - 2026-11-28
 ### Added
