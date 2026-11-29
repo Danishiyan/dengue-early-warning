@@ -82,3 +82,9 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - Limitation: the backtest uses archive (reanalysis) weather, which is revised after first release; real-time
   values may differ slightly, so live performance could be somewhat worse than the backtest.
 - Production stays on the v1 case-history models unless the final test meets the adoption rule.
+
+### Selection details (added 29 Nov 2026, before any v1.4 results)
+- Selection is per horizon (1, 2, 4 weeks), because the final test and served models are per horizon.
+- Score = average MAE over test years 2016-2020, full precision. B is chosen only if strictly lower than A; a tie goes to A (simpler).
+- Official selection numbers come from the CI results job (Linux x86), not a local run.
+- 2021-2025 is not touched for v3a/v3b until the final test (piece 4).
