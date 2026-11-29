@@ -22,6 +22,7 @@ RUN useradd --create-home --uid 1000 appuser \
 
 COPY --chown=appuser:appuser configs/ configs/
 COPY --chown=appuser:appuser src/ src/
+COPY --chown=appuser:appuser static/ static/
 USER appuser
 
 # Build-time pipeline: download dengue + weather data -> build features -> train model.

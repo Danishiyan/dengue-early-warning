@@ -9,12 +9,15 @@ from functools import lru_cache
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src.config import load_config
+from src.config import PROJECT_ROOT, load_config
 from src.features import FEATURES_CSV, HORIZONS, RECENT_WEEKS
 from src.train import FEATURE_SETS, MODELS_DIR, SERVE, model_path
+
+STATIC_DIR = PROJECT_ROOT / "static"
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +32,11 @@ app = FastAPI(
     ),
     version=APP_VERSION,
 )
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 RATE_LIMIT = load_config()["rate_limit"]["per_minute"]
-UNLIMITED_PATHS = {"/health", "/ready"}
+UNLIMITED_PATHS = {"/health", "/ready", "/"}
+UNLIMITED_PREFIXES = ("/static/",)  # page assets, like the unlimited paths above
 # Per-process memory: fine for one instance; several instances would need a shared
 # store (e.g. Redis) instead.
 REQUEST_COUNTS: dict[str, tuple[int, int]] = {}
@@ -57,8 +62,13 @@ def client_ip(request: Request) -> str:
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
-    """Fixed window, one minute, per client IP. /health and /ready are never limited."""
-    if request.url.path in UNLIMITED_PATHS:
+    """Fixed window, one minute, per client IP.
+
+    /health, /ready, / and /static/* (page assets) are never limited; the API calls
+    themselves (/areas, /forecast, /forecasts) stay limited.
+    """
+    path = request.url.path
+    if path in UNLIMITED_PATHS or path.startswith(UNLIMITED_PREFIXES):
         return await call_next(request)
 
     window = int(now() // 60)
@@ -186,6 +196,12 @@ def load_provenance() -> dict:
         logger.warning("No provenance.json found at %s", path)
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+@app.get("/", response_class=FileResponse)
+def home() -> FileResponse:
+    """The dashboard home page (piece 2 builds the real page)."""
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")
