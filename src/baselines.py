@@ -27,9 +27,17 @@ def add_baselines(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def time_series_folds(df: pd.DataFrame, test_years=TEST_YEARS):
-    """Yield (year, train, test): train on all earlier years, test on one year."""
+    """Yield (year, train, test): train on earlier years, test on one year.
+
+    Purge: a training row is kept only if its label week (`target_week`) starts before the
+    test year. Otherwise the last weeks of the previous year would train on answers that
+    lie inside the test year (more weeks for longer horizons).
+    """
     for year in test_years:
-        yield year, df[df["year"] < year], df[df["year"] == year]
+        test = df[df["year"] == year]
+        test_start = test["start_date"].min()
+        train = df[(df["year"] < year) & (df["target_week"] < test_start)]
+        yield year, train, test
 
 
 def mae(y_true: pd.Series, y_pred: pd.Series) -> float:
@@ -40,6 +48,7 @@ def mae(y_true: pd.Series, y_pred: pd.Series) -> float:
 if __name__ == "__main__":
     setup_logging()
     data = pd.read_csv(FEATURES_CSV, parse_dates=["start_date"])
+    data["target_week"] = data["start_date"] + pd.Timedelta(weeks=1)
     data = add_baselines(data)
     data = data[~data["is_recent"]].dropna(subset=["target", "pred_last_year"])
 
