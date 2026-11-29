@@ -88,3 +88,9 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - Score = average MAE over test years 2016-2020, full precision. B is chosen only if strictly lower than A; a tie goes to A (simpler).
 - Official selection numbers come from the CI results job (Linux x86), not a local run.
 - 2021-2025 is not touched for v3a/v3b until the final test (piece 4).
+
+### Anomaly definition (added 29 Nov 2026, before final-test results)
+- seasonal week = the source reporting week (week 53 folded into 52); year = the source `year` (the same as the CV folds)
+- each year weighted equally (average within a year first, then across years); training rows use leave-one-year-out
+- an earlier draft used ISO weeks, which differ from the source week in ~96% of rows (reporting weeks start on Saturday); its validation run (CI 46282634544) was discarded. The decision to discard it was made before its numbers were seen.
+- the 2016-2020 mean is dominated by the 2017 epidemic year; the rule is not changed, and per-year numbers will be reported.
