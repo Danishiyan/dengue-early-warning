@@ -34,5 +34,8 @@ Also reported, without changing the decision: MAE per area in 2025 for Colombo, 
 Adding an optional `weeks_ahead` parameter (default 1) does not break existing API calls, so under Semantic Versioning this is a minor release, **v1.2.0**. "v1" and "v2" in this document name the **feature sets**, not releases.
 
 ## Results (added after the experiment)
-- v1.2.0: weather passed at 4 weeks (4 of 5 years). v1.2.1: after fixing a CV leak, 2 of 5 years → not adopted at any horizon.
-  Model vs baseline: 5.3% / 6.1% / 9.5% lower MAE at 1 / 2 / 4 weeks.
+- v1.2.0: weather passed at 4 weeks (4 of 5 years, rounded MAE). A CV leak was then found and fixed, which dropped
+  4 weeks to 2 of 5 years (not adopted at any horizon). Using the real label-week dates and comparing MAE at full
+  precision instead of rounded to 0.1 cases reversed that again: 4 weeks passes at 3 of 5 years, 2.56% gain, so
+  v1.2.1 adopts weather at 4 weeks only.
+  Model vs baseline: 5.2% / 6.1% / 11.9% lower MAE at 1 / 2 / 4 weeks.

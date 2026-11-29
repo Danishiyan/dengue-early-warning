@@ -2,9 +2,30 @@
 
 [![CI](https://github.com/Danishiyan/dengue-early-warning/actions/workflows/ci.yml/badge.svg)](https://github.com/Danishiyan/dengue-early-warning/actions/workflows/ci.yml)
 
-Forecasting next week’s dengue cases for 26 Sri Lankan health areas from Ministry of Health weekly case data (weather planned for v2).
+Forecasting dengue cases 1, 2 and 4 weeks ahead for 26 Sri Lankan health areas from Ministry of Health weekly case data.
 
-**🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com/docs](https://dengue-early-warning-lwgf.onrender.com/docs) — try `GET /forecast/{area}` in the browser (first request after a quiet period can take ~50 s while the free server wakes up).
+**🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com/docs](https://dengue-early-warning-lwgf.onrender.com/docs) — try `GET /forecast/{area}?weeks_ahead=` in the browser (first request after a quiet period can take ~50 s while the free server wakes up).
+
+Example: `GET /forecast/colombo`
+```json
+{
+  "district": "Colombo",
+  "based_on_week": "2026-08-10",
+  "cases_that_week": 584,
+  "weeks_ahead": 1,
+  "forecast_week_starting": "2026-08-17",
+  "forecast_cases": 526.6,
+  "weeks_still_being_reported": 4
+}
+```
+
+**Results (v1.2.1):** average MAE 2021–2025, cases per area per week (lower is better).
+
+| Weeks ahead | Baseline | Model | Lead over baseline | Features |
+|---|---|---|---|---|
+| 1 | 11.34 | 10.75 | 5.2% | case history |
+| 2 | 13.03 | 12.23 | 6.1% | case history |
+| 4 | 17.07 | 15.05 | 11.9% | case history + weather |
 
 > Project 2 of my AI/ML portfolio · v1 deployed on Render · Azure deployment planned.
 
@@ -112,7 +133,7 @@ python -m pytest -v       # run unit tests
 | 2023 | **18.0** | 18.3 |
 | 2024 | 10.7 | **9.4** |
 | 2025 | 8.8 | **8.2** |
-| **Average** | 11.3 | **10.7** (5.3% lower error) |
+| **Average** | 11.3 | **10.7** (5.2% lower error) |
 
 **Per area (2025):** the model beats the baseline in **21 of 26 areas**. It does **not** in Trincomalee, Batticaloa, Hambanthota (tie) or in the two largest, Colombo and Gampaha, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
 
@@ -120,7 +141,7 @@ python -m pytest -v       # run unit tests
 
 **What I learned:** the first model was ~15% *worse* than the baseline because this week's cases were missing from the features and the training loss (squared error) didn't match the reported metric (MAE). Fixing both made it beat the baseline. A unit test now guards the feature list.
 
-**Limitations:** gains are modest (5.3%); case history alone can't anticipate sudden outbreaks in big areas. Next step (v2): add rainfall and temperature, and try predicting % change for large areas. Data, library versions and `random_state=42` are the same across platforms, so results repeat exactly on the same platform; small floating-point differences between platforms can shift the exact gain by a few tenths of a percent.
+**Limitations:** gains are modest (5.2%); case history alone can't anticipate sudden outbreaks in big areas. Next step (v2): add rainfall and temperature, and try predicting % change for large areas. Data, library versions and `random_state=42` are the same across platforms, so results repeat exactly on the same platform; small floating-point differences between platforms can shift the exact gain by a few tenths of a percent.
 
 ```bash
 python -m src.train      # cross-validation + save models/model_h1.joblib, model_h2.joblib, model_h4.joblib
@@ -153,16 +174,16 @@ Numbers corrected in v1.2.1 (see below).
 
 | Test year | Same as last week | v1 (case history) | v2 (+ weather) |
 |---|---|---|---|
-| 2021 | 7.1 | **6.8** | 6.9 |
-| 2022 | 12.1 | **11.0** | 11.0 |
-| 2023 | 18.0 | 18.3 | **17.8** |
-| 2024 | 10.7 | 9.4 | **9.3** |
-| 2025 | 8.8 | 8.2 | 8.2 |
-| **Average** | 11.3 | 10.74 | **10.64** |
+| 2021 | 7.14 | 6.84 | 6.86 |
+| 2022 | 12.1 | 10.99 | 11.0 |
+| 2023 | 18.04 | 18.35 | **17.77** |
+| 2024 | 10.67 | 9.36 | **9.3** |
+| 2025 | 8.76 | 8.2 | **8.16** |
+| **Average** | 11.34 | 10.75 | **10.62** |
 
-**Result: weather did not pass.** It lowered the average error by only 0.93% (10.74 → 10.64) and was better in 2 of 5 years, so the live API still uses v1.
+**Result: weather did not pass at 1 week.** It lowered the average error by only 1.21% (below the 2% bar) and was better in 3 of 5 years, so the live API still uses v1 for 1-week forecasts. (At 4 weeks it does pass — see **Early warning** below.)
 
-**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.8 vs 18.0). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.77 vs 18.04). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
 
 ```bash
 python -m src.experiment   # v1 vs v2 for every horizon, same CV -> MLflow runs + reports/horizons_summary.csv, horizons_by_year.csv
@@ -175,20 +196,27 @@ average MAE is at least 2% lower than without it (v1) AND better in at least 3 o
 
 | Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
 |---|---|---|---|---|---|---|
-| 1 | 11.34 | 10.74 | 10.64 | 0.93% | 2 of 5 | v1 |
-| 2 | 13.02 | 12.22 | 12.06 | 1.31% | 2 of 5 | v1 |
-| 4 | 17.06 | 15.44 | 15.04 | 2.59% | 2 of 5 | v1 |
+| 1 | 11.34 | 10.75 | 10.62 | 1.21% | 3 of 5 | v1 |
+| 2 | 13.03 | 12.23 | 12.07 | 1.31% | 2 of 5 | v1 |
+| 4 | 17.07 | 15.44 | 15.05 | 2.56% | 3 of 5 | **v2** |
+
+"Years better" uses MAE at full precision; 1 week narrowly misses the 2% gain bar even with 3 of 5 years won, and
+4 weeks narrowly clears both bars. Rounding MAE to 0.1 cases before comparing (the original method) gives 2 of 5
+years at both 1 and 4 weeks instead — `reports/horizons_summary.csv` keeps both counts for transparency.
 
 ![MAE by forecast horizon](reports/figures/11_mae_by_horizon.png)
 
-> **Correction (v1.2.1):** v1.2.0 reported that weather passed at 4 weeks. A leak in the cross-validation let the last
-> 1–4 weeks of each training year learn from labels inside the test year. After removing those rows, weather passes
-> in 2 of 5 years instead of 4, so the 4-week forecast now uses v1. The rule was not changed.
+> **Correction (v1.2.1):** two issues in the first cross-validation. (1) A leak let the last 1–4 weeks of each
+> training year train on labels inside the test year. (2) Label weeks were assumed to be exactly 7 days apart and
+> years-better was compared on MAE rounded to 0.1 cases. Fixing the leak alone made weather fail at every horizon;
+> using the real label-week dates and comparing at full precision reversed that at 4 weeks, where it now passes by
+> a narrow margin (3 of 5 years, 2.56% gain). The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never changed.
 
-- The model's lead over the baseline grows with the horizon: 5.3% → 6.1% → 9.5%.
-- Weather does not pass the rule at any horizon. At 4 weeks it lowers the average error by 2.59%, but only because
-  of two outbreak years (2023: 27.3 → 26.2, 2024: 12.2 → 11.0); it ties in 2021–2022 and is worse in 2025.
-  It helps in high-transmission years, not consistently, so it is not used.
+- The model's lead over the baseline grows with the horizon: 5.2% → 6.1% → 11.9%.
+- Weather passes the rule only at 4 weeks, and narrowly: 2.56% gain against the 2% bar, 3 of 5 years against the
+  3-of-5 bar. The wins are 2022 (a small edge), 2023 (27.31 → 26.18, the largest outbreak year) and 2024
+  (12.21 → 11.03); it loses in 2021 and 2025. It helps most in high-transmission years, consistent with rain
+  affecting mosquito breeding weeks before cases are reported.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
 ## API

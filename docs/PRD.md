@@ -47,4 +47,4 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 | v1.0.0 | Current model + API, live on Render, model card, CI with container smoke test |
 | v1.1.0 | Weather features tested with a rule set in advance; not adopted for 1-week forecasts |
 | v1.2.0 | ✅ Forecasts 1, 2 and 4 weeks ahead, each with and without weather |
-| v1.2.1 | ✅ Fixed a cross-validation leak; weather no longer passes the rule at any horizon, so all horizons serve v1 |
+| v1.2.1 | ✅ Fixed two cross-validation issues (a leak, then a label-week/rounding assumption); weather now passes the rule only at 4 weeks |
