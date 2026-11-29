@@ -15,9 +15,16 @@ Example: `GET /forecast/colombo`
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
   "forecast_cases": 495.6,
-  "weeks_still_being_reported": 4
+  "weeks_still_being_reported": 4,
+  "data_last_week": "2026-09-07",
+  "data_age_weeks": 11,
+  "stale": true,
+  "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
+  "model_version": "1.3.0 (v1 features)"
 }
 ```
+`stale: true` — the source data currently ends in Sep 2026, so this forecast's own target week has already
+passed; see **Operations (v1.3)** below.
 
 **Results (v1.2.2):** average MAE 2021–2025, cases per area per week (lower is better). Published numbers come
 from one canonical environment (the CI `results` job), chosen to match production. The data is still downloaded
@@ -81,6 +88,11 @@ python -m pytest -v
 9. ✅ CI with GitHub Actions: Ruff lint, pytest and a Docker build on every push and PR to `main`
 10. ✅ Deploy to the cloud: live on Render (see **Deployment** below); Azure Container Apps planned
 11. ✅ v1.2: forecast 1, 2 and 4 weeks ahead, each with and without weather
+12. ✅ v1.3: horizon-aligned baselines, macro + outbreak-week MAE, data freshness, provenance, weekly data check,
+    rate limit, rollback guide (see **Baselines and outbreak weeks (v1.3)** and **Operations (v1.3)** below)
+13. ⏳ v1.4: weather follow-up — longer rain/temperature/humidity lags, tested especially on outbreak weeks
+14. ⏳ v1.5: prediction intervals, not just point forecasts
+15. ⏳ v1.6: an alert level (e.g. low/medium/high), backtested against past outbreaks
 
 ## Data
 | | |
@@ -225,6 +237,53 @@ image (`reports/environment.txt`), with early stopping off so every model uses e
   the gain is 2.30% in 2 of 5 years, not 3 — a very small margin away from the rule, not a large one.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
+## Baselines and outbreak weeks (v1.3)
+Pre-registered before results: [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md). Full detail: [docs/MODEL_CARD.md](docs/MODEL_CARD.md).
+
+**Every horizon now has three naive baselines, not one:** persistence (current-week cases), rolling level
+(mean of the last 4 weeks) and seasonal naive (the same week 52 weeks ago). Numbers from the CI `results` job.
+
+| Weeks ahead | Persistence | Rolling level | Seasonal naive | Model |
+|---|---|---|---|---|
+| 1 | 11.34 | 12.10 | 27.92 | 10.60 |
+| 2 | 13.03 | 14.08 | 27.67 | 12.25 |
+| 4 | 17.07 | 17.65 | 27.19 | 15.35 |
+
+Persistence is the strongest naive baseline at every horizon; the model beats it by 6.5% / 6.0% / 10.1%.
+
+**Outbreak weeks:** an area-week whose target is above that area's own 90th-percentile weekly cases, using only
+that fold's training years. 568 / 573 / 589 such weeks across 2021–2025, at 1 / 2 / 4 weeks.
+
+| Weeks ahead | Model MAE | Persistence MAE | Model's lead |
+|---|---|---|---|
+| 1 | 27.02 | 27.62 | +2.2% |
+| 2 | 33.90 | 32.37 | −4.7% |
+| 4 | 44.03 | 44.63 | +1.4% |
+
+In outbreak weeks the model is about as good as persistence: +2.2% at 1 week, −4.7% at 2 weeks, +1.4% at 4 weeks.
+Its overall lead comes from ordinary weeks. This is the main limitation for early warning, and the reason for
+the planned prediction intervals, alert backtest and weather follow-up.
+
+(Macro-MAE — average of per-area MAE, each area counted once — equals the plain pooled MAE here, because every
+area has the same number of weeks in each test year.)
+
+## Operations (v1.3)
+- **Stale forecasts:** a forecast is never withheld — it's always returned, with `stale: true` and a `warning`
+  if its target week has already passed, or if the input data is more than `freshness.max_data_age_weeks`
+  (6) weeks old. See the example at the top of this README.
+- **`/health` vs `/ready`:** `/health` only says the process is up (used by Render's health check and the CI
+  smoke test). `/ready` actually loads every served model and the data, and returns 503 if either fails.
+- **Provenance:** `/ready` reports what produced the running models — data checksums (`dengue_rda_sha256`,
+  `weather_csv_sha256`), the git commit they were trained from, and the training environment (Python, platform,
+  scikit-learn version). Recorded at training time in `models/provenance.json` and `reports/provenance.json`.
+- **Weekly data check:** `.github/workflows/data-check.yml` re-downloads the source data every Monday and
+  validates it (columns, dates, non-negative integer cases, no duplicates, 26 areas, no reporting gap over 9
+  days). Fails CI on malformed data; opens or updates a "Data source is late" GitHub issue if the newest week is
+  too old.
+- **Rate limit:** 60 requests per minute per client IP (`rate_limit.per_minute`); over the limit returns 429.
+  `/health` and `/ready` are never limited.
+- **Rollback:** see [docs/ROLLBACK.md](docs/ROLLBACK.md).
+
 ## API
 A FastAPI service returns a forecast for any of the 26 areas, 1, 2 or 4 weeks ahead.
 
@@ -238,6 +297,7 @@ Then open **http://127.0.0.1:8000/docs** for interactive documentation.
 | Endpoint | Returns |
 |---|---|
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
+| `GET /ready` | Every model and the data load successfully, plus provenance (see **Operations (v1.3)** below); 503 if not |
 | `GET /areas` | The 26 area names |
 | `GET /forecast/{area}?weeks_ahead=` | The latest fully reported week (under the four-week reporting-delay rule) and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
 
@@ -250,7 +310,12 @@ Example: `GET /forecast/colombo?weeks_ahead=1`
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
   "forecast_cases": 495.6,
-  "weeks_still_being_reported": 4
+  "weeks_still_being_reported": 4,
+  "data_last_week": "2026-09-07",
+  "data_age_weeks": 11,
+  "stale": true,
+  "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
+  "model_version": "1.3.0 (v1 features)"
 }
 ```
 The newest 4 weeks are still being reported, so their counts are too low (found in the EDA). The API forecasts from the latest **complete** week instead, so a partly reported week never looks like a sudden drop or outbreak. Before this change, the same request used the partly reported week of 7 Sep (11 cases) and forecast 50.5, far below the real level.

@@ -49,3 +49,7 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 | v1.2.0 | ✅ Forecasts 1, 2 and 4 weeks ahead, each with and without weather |
 | v1.2.1 | ✅ Fixed two cross-validation issues (a leak, then a label-week/rounding assumption); weather passed the rule at 4 weeks on the machine that produced this release |
 | v1.2.2 | ✅ Switched to fixed-size training (100 trees, early stopping off) and published numbers from a canonical CI environment (`reports/environment.txt`); weather fails at every horizon there, so all horizons serve v1 |
+| v1.3 | ✅ Horizon-aligned baselines (persistence/rolling level/seasonal naive) and macro + outbreak-week MAE reported; data freshness (`stale`, `warning`), `/ready` + provenance, weekly data check, per-IP rate limit, rollback guide. Served models unchanged |
+| v1.4 | Weather follow-up: longer rain/temperature/humidity lags, tested especially on outbreak weeks |
+| v1.5 | Prediction intervals, not just point forecasts |
+| v1.6 | An alert level (e.g. low/medium/high), backtested against past outbreaks |

@@ -102,6 +102,50 @@ weather manages only 2 of 5 years at 4 weeks (2.30% gain) — not close to the r
 point; small differences between CPU types remain (about 0.07 MAE at 1 and 4 weeks) but no longer change which
 feature set passes the rule. Whether 100 trees is the best size has not been tested yet.
 
+## Horizon-aligned baselines and outbreak weeks (v1.3)
+Pre-registered: [docs/EXPERIMENT_PLAN.md](EXPERIMENT_PLAN.md). Numbers from the CI `results` job.
+
+**Three naive baselines per horizon**, not one: persistence (current-week cases, the baseline used above),
+rolling level (mean of the last 4 weeks) and seasonal naive (the same week 52 weeks ago, same area).
+
+| Weeks ahead | Persistence | Rolling level | Seasonal naive | Model |
+|---|---|---|---|---|
+| 1 | 11.34 | 12.10 | 27.92 | 10.60 |
+| 2 | 13.03 | 14.08 | 27.67 | 12.25 |
+| 4 | 17.07 | 17.65 | 27.19 | 15.35 |
+
+Persistence is the strongest naive baseline at every horizon (`best_baseline` in `reports/horizons_summary.csv`);
+the model beats it by 6.5% / 6.0% / 10.1% at 1 / 2 / 4 weeks.
+
+**Outbreak weeks:** an area-week whose target is above that area's own 90th-percentile weekly cases, computed
+from the fold's training years only (never the test year). 568 / 573 / 589 such weeks across 2021–2025, at
+1 / 2 / 4 weeks.
+
+| Weeks ahead | Model MAE | Persistence MAE | Model's lead |
+|---|---|---|---|
+| 1 | 27.02 | 27.62 | +2.2% |
+| 2 | 33.90 | 32.37 | −4.7% |
+| 4 | 44.03 | 44.63 | +1.4% |
+
+On outbreak weeks the model is roughly on par with persistence, not clearly ahead — and behind it at 2 weeks.
+The model's overall lead comes mostly from ordinary weeks, not outbreak weeks, which matters directly for an
+early-warning use case (see **Limitations and next steps** below). Macro-MAE (average of per-area MAE, each of
+the 26 areas counted once) equals the plain pooled MAE used throughout this card, because every area has the
+same number of weeks in each test year.
+
+## Operations (v1.3)
+- **Stale-forecast rule:** forecasts are always returned, flagged `stale: true` with a `warning` string if the
+  target week has already passed or the input data is older than `freshness.max_data_age_weeks` (6 weeks) —
+  never withheld.
+- **`/ready` vs `/health`:** `/health` only confirms the process is running. `/ready` loads every served model
+  and the data, returns 503 on failure, and reports provenance.
+- **Provenance:** every trained model records its data checksums (`dengue_rda_sha256`, `weather_csv_sha256`),
+  git commit and training environment (Python, platform, scikit-learn version), surfaced via `/ready`.
+- **Weekly data check:** a scheduled job re-downloads and validates the source data, failing on malformed data
+  and opening a "Data source is late" GitHub issue when the newest week is too old.
+- **Rate limit:** 60 requests per minute per client IP (`rate_limit.per_minute`); `/health` and `/ready` are
+  exempt.
+
 ## Fairness and risk
 - **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Weather was tested at every horizon but never adopted (see **Weather experiment** and **Forecast horizons** above), so this is not mitigated; users in these areas should rely on the baseline or other signals.
 - **Outbreak years.** The model's advantage over the baseline is smallest in 2023, the biggest outbreak year (18.04 → 17.87, less than a 1% edge, versus 6.5% on average). Case history alone may not scale to an outbreak bigger than any seen so far.
@@ -124,6 +168,16 @@ feature set passes the rule. Whether 100 trees is the best size has not been tes
 - **Retrained at every build.** The Docker build downloads the latest data and retrains, so forecasts can shift slightly between deployments (seen: up to about 2.4% for the 4-week Colombo forecast, likely from platform differences and updated weather data).
 - **Per-area win counts are sensitive to small changes** (the CV fix flipped 2 of 26 areas; the early-stopping fix flipped one more, Hambanthota, from a tie to a win).
 - **Years-better is decided on MAE at full precision; rounding to 0.1 cases first changes the count at 1 and 2 weeks** (fixed before the results; `reports/horizons_summary.csv` keeps both).
+- **Outbreak weeks are the weak point.** The model's lead over persistence on outbreak weeks is only +2.2% / −4.7% /
+  +1.4% at 1 / 2 / 4 weeks (see **Horizon-aligned baselines and outbreak weeks (v1.3)** above) — much smaller than
+  its 6.5% / 6.0% / 10.1% overall lead, and behind persistence at 2 weeks. The model's advantage comes mostly from
+  ordinary weeks, which is exactly backwards for an early-warning tool. Planned: prediction intervals, an alert-level
+  backtest, and the v1.4 weather follow-up, aimed specifically at outbreak weeks.
+- **`seasonal_naive_h{h}` is an approximation.** It is built as "52 − h rows back" in the same area, not "52 − h
+  calendar weeks back"; these differ whenever a 53rd ISO week or an irregular reporting gap falls inside that span.
+  On the real data this affects 5.57% / 5.69% / 5.91% of its non-missing rows at 1 / 2 / 4 weeks (mostly off by 2
+  days; a smaller group off by about 9 weeks, from a bigger gap). seasonal_naive is never the strongest baseline at
+  any horizon, so this does not change any decision, but the metric itself is not exactly "a year ago."
 - Try predicting the % change for large areas, where absolute errors are biggest.
 - Compare every new version against v1 in MLflow (runs tagged `version = v1` / `v2`).
 
@@ -139,3 +193,4 @@ feature set passes the rule. Whether 100 trees is the best size has not been tes
 | v1.2 | Nov 2026 | 1-, 2- and 4-week-ahead forecasts, one model per horizon; weather adopted only at 4 weeks |
 | v1.2.1 | Nov 2026 | Fixed a CV leak and a label-week/rounding issue; weather now passes only at 4 weeks (3 of 5 years, 2.56% gain) on the machine that produced this release, so `model.serve` was `{1: v1, 2: v1, 4: v2}` |
 | v1.2.2 | Nov 2026 | Switched to fixed-size training (100 trees, early stopping off) and published from a canonical CI environment; weather fails at every horizon there (2 of 5 years at 4 weeks, best case), so `model.serve` is `{1: v1, 2: v1, 4: v1}` |
+| v1.3 | Nov 2026 | Horizon-aligned baselines (persistence/rolling level/seasonal naive) and macro + outbreak-week MAE reported; outbreak-week lead is much smaller than the overall lead. Data freshness (`stale`, `warning`), `/ready` + provenance, weekly data check, per-IP rate limit, rollback guide added. Served models unchanged. |

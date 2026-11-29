@@ -1,0 +1,28 @@
+{
+  "trained_at": "2026-11-29T08:00:25+00:00",
+  "code_commit": "5245b203352574917b1c87377b90762115ed5c35",
+  "code_dirty": false,
+  "data": {
+    "dengue_rda_sha256": "3ea35dea037ce8773d47688dd801eaade08cfec5b9291de75aa94a9646f809c4",
+    "weather_csv_sha256": "3ea36d6cdc6ad3002054042cd35a14423a0ba288a1678af2741fdbc0da20e26f",
+    "dengue_last_week": "2026-09-07",
+    "weather_start": "2009-10-01",
+    "weather_end": "2026-11-27"
+  },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-x86_64",
+    "scikit_learn": "1.9.1",
+    "omp_num_threads": "1"
+  },
+  "model": {
+    "loss": "absolute_error",
+    "early_stopping": false,
+    "max_iter": 100,
+    "serve": {
+      "1": "v1",
+      "2": "v1",
+      "4": "v1"
+    }
+  }
+}

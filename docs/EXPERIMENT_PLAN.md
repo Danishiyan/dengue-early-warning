@@ -64,3 +64,14 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - Outbreak week: an area-week whose target is above that area's 90th percentile of weekly cases in the fold's
   TRAINING years (training data only). Outbreak-week MAE = MAE on those test weeks only.
 - Both reported for the served model and current-week persistence at every horizon. Reported, not used to choose models.
+
+## v1.4: weather follow-up (written 29 Nov 2026, before any code or results)
+- Question: do longer weather lags improve forecasts, especially in outbreak weeks?
+- Variants (only these two): A = rain sum, mean temperature and mean humidity in three blocks (weeks t−3..t,
+  t−7..t−4, t−11..t−8). B = A + each rain block minus that area's normal for the same weeks of the year, computed on
+  training years only.
+- Selection: compare A and B on validation test years 2016–2020 (same expanding-window CV, same model settings);
+  pick the lower average MAE. The 2021–2025 test years are not used for selection.
+- Final test: run the chosen variant ONCE on 2021–2025 per horizon. Adopt it at a horizon only if average MAE is at
+  least 2% lower than v1 AND lower in at least 3 of 5 years (full precision, strict less-than). Also report
+  outbreak-week MAE. Official numbers from the CI results job. If it fails, the served models stay unchanged.

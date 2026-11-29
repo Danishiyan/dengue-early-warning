@@ -5,10 +5,28 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-11-29
 ### Added
+- API: data freshness — forecasts return `data_last_week`, `data_age_weeks`, `stale` and `warning`; a forecast is
+  never withheld, only flagged (`freshness.max_data_age_weeks`, default 6).
+- API: `GET /ready` — loads every served model and the data, returns 503 on failure, and reports provenance.
+- Provenance recording at training time (`models/provenance.json`, `reports/provenance.json`): data checksums,
+  git commit and training environment, surfaced via `/ready`.
+- Weekly data check (`.github/workflows/data-check.yml`): validates the source data (columns, dates, non-negative
+  integer cases, no duplicates, 26 areas, no reporting gap over 9 days); fails on malformed data; opens or updates
+  a "Data source is late" GitHub issue when the newest week is too old.
 - API: fixed-window per-IP rate limit (`rate_limit.per_minute`, default 60/min); `/health` and `/ready` are never
   limited. Returns 429 with a `Retry-After` header once the limit is hit.
 - `docs/ROLLBACK.md`: how to roll back a bad deploy on Render.
+- Horizon-aligned baselines: persistence, rolling level and seasonal naive reported per horizon
+  (`reports/horizons_summary.csv`: `best_baseline`, `best_baseline_mae`, `lead_vs_best_pct`, `beats_best_baseline`).
+- Macro-MAE (per-area, equal weight) and outbreak-week MAE (model vs persistence) per horizon
+  (`reports/horizons_extra_by_year.csv`; `horizons_summary.csv`: `macro_model`, `macro_persistence`,
+  `outbreak_mae_model`, `outbreak_mae_persistence`, `outbreak_lead_pct`).
+### Changed
+- API response fields added (`data_last_week`, `data_age_weeks`, `stale`, `warning`, `model_version`) — additive,
+  non-breaking.
 ### Documentation
 - Claims made more precise after an external review: weather result, fixed-size training, canonical environment,
   rolling-origin evaluation, baseline naming. README example response updated to the live v1.2.2 output.
