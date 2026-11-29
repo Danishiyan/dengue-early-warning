@@ -26,10 +26,12 @@ evaluation:
 model:
   loss: absolute_error   # same as the metric we report (MAE)
   random_state: 42       # makes training repeatable
-  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv); v1.2.1: weather passes only at 4 weeks
+  early_stopping: false   # fixed number of trees: results don't depend on where a validation split stops training
+  max_iter: 100           # sklearn default; now always used in full
+  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv); v1.2.2: canonical CI run says weather passes no horizon
     1: v1
     2: v1
-    4: v2
+    4: v1
 
 logging:
   level: INFO   # DEBUG shows more detail, WARNING shows only problems

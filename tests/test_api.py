@@ -3,7 +3,7 @@
 import pandas as pd
 from fastapi.testclient import TestClient
 
-from src.api import app
+from src.api import app, forecast_week
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
@@ -66,3 +66,15 @@ def test_every_horizon_has_a_served_feature_set():
     from src.train import SERVE
 
     assert sorted(SERVE) == sorted(HORIZONS)
+
+
+def test_forecast_week_uses_the_real_label_week():
+    row = pd.Series(
+        {"start_date": pd.Timestamp("2025-12-20"), "target_h1_week": pd.Timestamp("2025-12-29")}
+    )
+    assert forecast_week(row, 1) == pd.Timestamp("2025-12-29")  # 9-day gap, not +7 days
+
+
+def test_forecast_week_falls_back_when_the_label_week_is_missing():
+    row = pd.Series({"start_date": pd.Timestamp("2026-09-07"), "target_h4_week": pd.NaT})
+    assert forecast_week(row, 4) == pd.Timestamp("2026-09-07") + pd.Timedelta(weeks=4)

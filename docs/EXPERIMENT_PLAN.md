@@ -36,6 +36,12 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 ## Results (added after the experiment)
 - v1.2.0: weather passed at 4 weeks (4 of 5 years, rounded MAE). A CV leak was then found and fixed, which dropped
   4 weeks to 2 of 5 years (not adopted at any horizon). Using the real label-week dates and comparing MAE at full
-  precision instead of rounded to 0.1 cases reversed that again: 4 weeks passes at 3 of 5 years, 2.56% gain, so
-  v1.2.1 adopts weather at 4 weeks only.
-  Model vs baseline: 5.2% / 6.1% / 11.9% lower MAE at 1 / 2 / 4 weeks.
+  precision instead of rounded to 0.1 cases reversed that again: 4 weeks passed at 3 of 5 years, 2.56% gain, on the
+  machine that produced v1.2.1 — flagged there as a fragile, narrow result.
+- v1.2.2: the fragility traced to early stopping (sklearn's default above 10,000 rows), which let each fold stop
+  anywhere between 57 and 100 trees and amplified tiny floating-point differences between machines; thread count
+  was tested directly and had no effect. With early stopping off (fixed 100 trees) and numbers published from a
+  canonical CI environment, weather passes only 2 of 5 years at 4 weeks (2.30% gain, largest of the three
+  horizons) — nowhere near the rule. Weather is not adopted at any horizon; the hypothesis (weather adds more
+  value at longer horizons) is not supported.
+  Model vs baseline (canonical CI numbers): 6.5% / 6.0% / 10.1% lower MAE at 1 / 2 / 4 weeks.

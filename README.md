@@ -4,7 +4,7 @@
 
 Forecasting dengue cases 1, 2 and 4 weeks ahead for 26 Sri Lankan health areas from Ministry of Health weekly case data.
 
-**🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com/docs](https://dengue-early-warning-lwgf.onrender.com/docs) — try `GET /forecast/{area}?weeks_ahead=` in the browser (first request after a quiet period can take ~50 s while the free server wakes up).
+**🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com/docs](https://dengue-early-warning-lwgf.onrender.com/docs) — try `GET /forecast/{area}?weeks_ahead=` in the browser (first request after a quiet period can take ~50 s while the free server wakes up). Data currently ends in the week of 2026-08-10, so the live forecasts are for past weeks — see **Model results** below.
 
 Example: `GET /forecast/colombo`
 ```json
@@ -14,18 +14,19 @@ Example: `GET /forecast/colombo`
   "cases_that_week": 584,
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 526.6,
+  "forecast_cases": 499.7,
   "weeks_still_being_reported": 4
 }
 ```
 
-**Results (v1.2.1):** average MAE 2021–2025, cases per area per week (lower is better).
+**Results (v1.2.2):** average MAE 2021–2025, cases per area per week (lower is better). From the CI `results` job
+(canonical environment; see `reports/environment.txt`).
 
 | Weeks ahead | Baseline | Model | Lead over baseline | Features |
 |---|---|---|---|---|
-| 1 | 11.34 | 10.75 | 5.2% | case history |
-| 2 | 13.03 | 12.23 | 6.1% | case history |
-| 4 | 17.07 | 15.05 | 11.9% | case history + weather |
+| 1 | 11.34 | 10.60 | 6.5% | case history |
+| 2 | 13.03 | 12.25 | 6.0% | case history |
+| 4 | 17.07 | 15.35 | 10.1% | case history |
 
 > Project 2 of my AI/ML portfolio · v1.2 deployed on Render · Azure deployment planned.
 
@@ -38,7 +39,7 @@ flowchart TD
     A["MoH weekly data (.rda)"] -->|download_data.py| B[("dengue_weekly.csv")]
     B -->|features.py| C[("features.csv")]
     C -->|baselines.py| D["Baselines: MAE 11.34"]
-    C -->|train.py| E["Gradient boosting: MAE 10.75"]
+    C -->|train.py| E["Gradient boosting: MAE 10.60"]
     E -->|joblib| F[("model_h1.joblib, model_h2.joblib, model_h4.joblib")]
     F --> G["FastAPI service"]
     G --> H["Docker image"]
@@ -56,6 +57,17 @@ per health area** so that health teams could act early.
 
 Goals, users, scope, non-goals and risks are in the [product requirements](docs/PRD.md); what the model is for, how it was tested and where it is weaker are in the [model card](docs/MODEL_CARD.md); decision rules fixed before an experiment runs are in [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 
+## Run it yourself
+Same steps the CI `results` job runs:
+
+```bash
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m src.download_data && python -m src.download_weather && python -m src.features
+python -m src.train
+python -m pytest -v
+```
+
 ## Planned approach
 1. ✅ Collect weekly dengue cases per health area (see **Data** below)
 2. ✅ v1.1.0: join weekly weather per area (rain, temperature, humidity) and test it against v1 (see **Does weather help?** below)
@@ -67,7 +79,7 @@ Goals, users, scope, non-goals and risks are in the [product requirements](docs/
 8. ✅ Package with Docker (see **Run with Docker** below)
 9. ✅ CI with GitHub Actions: Ruff lint, pytest and a Docker build on every push and PR to `main`
 10. ✅ Deploy to the cloud: live on Render (see **Deployment** below); Azure Container Apps planned
-11. ⏭️ v1.2.0: forecast 1, 2 and 4 weeks ahead, each with and without weather
+11. ✅ v1.2: forecast 1, 2 and 4 weeks ahead, each with and without weather
 
 ## Data
 | | |
@@ -80,16 +92,9 @@ Goals, users, scope, non-goals and risks are in the [product requirements](docs/
 
 **Weather (v1.1.0 experiment):** daily rain, mean temperature and mean humidity for each area's main town from the [Open-Meteo historical weather API](https://open-meteo.com/en/docs/historical-weather-api) (weather data by Open-Meteo.com, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), October 2009 to two days ago, turned into weekly features. Each point was checked to lie inside Sri Lanka (the place-name lookup first put Matara in Indonesia).
 
-The data is **not stored in this repo**. One command downloads it and converts it to CSV:
-
-```bash
-pip install -r requirements.txt
-python -m src.download_data
-# -> data/raw/srilanka_weekly_data.rda (original)
-# -> data/raw/dengue_weekly.csv       (tidy CSV)
-python -m src.download_weather
-# -> data/external/weather_daily.csv (26 areas x daily weather)
-```
+The data is **not stored in this repo**. `python -m src.download_data` (see **Run it yourself** above) downloads it:
+`data/raw/srilanka_weekly_data.rda` (original) → `data/raw/dengue_weekly.csv` (tidy CSV). `python -m src.download_weather`
+adds `data/external/weather_daily.csv` (26 areas x daily weather).
 
 ## Key findings from exploration (EDA)
 Full analysis: [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb)
@@ -118,9 +123,7 @@ MAE = mean absolute error in cases per area per week (lower is better). "Same as
 ![Baseline MAE by year](reports/figures/06_baseline_mae.png)
 
 ```bash
-python -m src.features    # build data/processed/features.csv
 python -m src.baselines   # print baseline MAE, save chart + reports/baseline_results.csv
-python -m pytest -v       # run unit tests
 ```
 
 ## Model results
@@ -128,23 +131,22 @@ python -m pytest -v       # run unit tests
 
 | Test year | Baseline (same as last week) | Model |
 |---|---|---|
-| 2021 | 7.1 | **6.8** |
+| 2021 | 7.1 | **6.9** |
 | 2022 | 12.1 | **11.0** |
-| 2023 | **18.0** | 18.3 |
-| 2024 | 10.7 | **9.4** |
-| 2025 | 8.8 | **8.2** |
-| **Average** | 11.3 | **10.7** (5.2% lower error) |
+| 2023 | 18.0 | **17.9** (largest outbreak year, by a small margin) |
+| 2024 | 10.7 | **9.1** |
+| 2025 | 8.8 | **8.1** |
+| **Average** | 11.34 | **10.60** (6.5% lower error) |
 
-**Per area (2025):** the model beats the baseline in **21 of 26 areas**. It does **not** in Trincomalee, Batticaloa, Hambanthota (tie) or in the two largest, Colombo and Gampaha, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
+**Per area (2025):** the model beats the baseline in **22 of 26 areas**. It does **not** in Colombo (a tie), Gampaha, Batticaloa and Trincomalee, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
 
 ![Forecasts for Colombo, Kandy and Jaffna in 2025](reports/figures/07_forecasts_2025.png)
 
 **What I learned:** the first model was ~15% *worse* than the baseline because this week's cases were missing from the features and the training loss (squared error) didn't match the reported metric (MAE). Fixing both made it beat the baseline. A unit test now guards the feature list.
 
-**Limitations:** gains are modest (5.2%); case history alone can't anticipate sudden outbreaks in big areas. Next step (v2): add rainfall and temperature, and try predicting % change for large areas. Data, library versions and `random_state=42` are the same across platforms, so results repeat exactly on the same platform; small floating-point differences between platforms can shift the exact gain by a few tenths of a percent.
+**Limitations:** gains are modest (6.5%), and smallest in 2023, the largest outbreak year; case history alone can't anticipate sudden outbreaks in big areas. Try predicting the % change for large areas, where absolute errors are biggest. Published numbers come from the CI `results` job (Linux x86, Python 3.12). Early stopping is off, so every model uses exactly 100 trees. With early stopping on (sklearn's default above 10,000 rows) the number of trees varied between 57 and 100 per fold and amplified tiny floating-point differences between machines. A small difference remains between CPU types (e.g. an ARM Mac vs x86 Linux), about 0.07 MAE at 1 and 4 weeks. Thread count has no effect.
 
 ```bash
-python -m src.train      # cross-validation + save models/model_h1.joblib, model_h2.joblib, model_h4.joblib
 python -m src.evaluate   # per-area errors + forecast chart for 2025
 ```
 
@@ -156,7 +158,6 @@ Every cross-validation result is logged to **MLflow** (an open-source tool that 
 - **Metrics:** MAE for each test year (2021–2025) and the average
 
 ```bash
-pip install -r requirements-dev.txt
 python -m src.experiment                                   # log both runs
 mlflow ui --backend-store-uri sqlite:///mlruns/mlflow.db   # open http://127.0.0.1:5000
 ```
@@ -170,20 +171,20 @@ Rain creates mosquito breeding sites, so weather should help. I tested it with f
 
 **The rule was fixed before running the test:** use weather only if the average MAE is at least 2% lower than v1 **and** lower in at least 3 of the 5 test years.
 
-Numbers corrected in v1.2.1 (see below).
+Numbers are from the CI `results` job, canonical environment (see **Early warning** below).
 
 | Test year | Same as last week | v1 (case history) | v2 (+ weather) |
 |---|---|---|---|
-| 2021 | 7.14 | 6.84 | 6.86 |
-| 2022 | 12.1 | 10.99 | 11.0 |
-| 2023 | 18.04 | 18.35 | **17.77** |
-| 2024 | 10.67 | 9.36 | **9.3** |
-| 2025 | 8.76 | 8.2 | **8.16** |
-| **Average** | 11.34 | 10.75 | **10.62** |
+| 2021 | 7.14 | **6.88** | 6.98 |
+| 2022 | 12.1 | **10.96** | 11.05 |
+| 2023 | 18.04 | **17.87** | 17.89 |
+| 2024 | 10.67 | 9.15 | **8.98** |
+| 2025 | 8.76 | 8.14 | **8.1** |
+| **Average** | 11.34 | **10.6** | 10.6 |
 
-**Result: weather did not pass at 1 week.** It lowered the average error by only 1.21% (below the 2% bar) and was better in 3 of 5 years, so the live API still uses v1 for 1-week forecasts. (At 4 weeks it does pass — see **Early warning** below.)
+**Result: weather did not pass at 1 week.** It lowered the average error by only 0.05% (effectively nothing, well below the 2% bar), even though it was better in 2 of 5 years, so the live API uses v1 for 1-week forecasts.
 
-**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.77 vs 18.04). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds nothing measurable. Rain matters most while an outbreak is building, which takes weeks. **Done in v1.2:** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
 
 ```bash
 python -m src.experiment   # v1 vs v2 for every horizon, same CV -> MLflow runs + reports/horizons_summary.csv, horizons_by_year.csv
@@ -196,36 +197,36 @@ average MAE is at least 2% lower than without it (v1) AND better in at least 3 o
 
 | Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
 |---|---|---|---|---|---|---|
-| 1 | 11.34 | 10.75 | 10.62 | 1.21% | 3 of 5 | v1 |
-| 2 | 13.03 | 12.23 | 12.07 | 1.31% | 2 of 5 | v1 |
-| 4 | 17.07 | 15.44 | 15.05 | 2.56% | 3 of 5 | **v2** |
+| 1 | 11.34 | 10.60 | 10.60 | 0.05% | 2 of 5 | v1 |
+| 2 | 13.03 | 12.25 | 12.07 | 1.47% | 4 of 5 | v1 |
+| 4 | 17.07 | 15.35 | 15.00 | 2.30% | 2 of 5 | v1 |
 
-"Years better" uses MAE at full precision; 1 week narrowly misses the 2% gain bar even with 3 of 5 years won, and
-4 weeks narrowly clears both bars. Rounding MAE to 0.1 cases before comparing (the original method) gives 2 of 5
-years at both 1 and 4 weeks instead — `reports/horizons_summary.csv` keeps both counts for transparency.
+Numbers are from the CI `results` job: a canonical Linux environment, same thread settings as the production
+image (`reports/environment.txt`), with early stopping off so every model uses exactly 100 trees. The rule needs
+**both** conditions: at 4 weeks the 2.30% gain alone would pass, but only 2 of 5 years do, so v1 is still served.
 
 ![MAE by forecast horizon](reports/figures/11_mae_by_horizon.png)
 
-> **Correction (v1.2.1):** two issues in the first cross-validation. (1) A leak let the last 1–4 weeks of each
-> training year train on labels inside the test year. (2) Label weeks were assumed to be exactly 7 days apart and
-> years-better was compared on MAE rounded to 0.1 cases. Fixing the leak alone made weather fail at every horizon;
-> using the real label-week dates and comparing at full precision reversed that at 4 weeks, where it now passes by
-> a narrow margin (3 of 5 years, 2.56% gain). The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never changed.
+> **Correction (v1.2.1 → v1.2.2):** v1.2.1 found and fixed two cross-validation issues — a leak, then a label-week
+> and rounding assumption — and, on a Mac, that left weather passing the rule at 4 weeks by a narrow margin (3 of
+> 5 years, 2.56% gain), flagged there as fragile. It was: early stopping (sklearn's default above 10,000 rows) let
+> each fold stop anywhere between 57 and 100 trees, which amplified tiny floating-point differences between
+> machines enough to flip that close decision. v1.2.2 turns early stopping off (every model now trains a fixed 100
+> trees) and publishes from CI's canonical Linux environment. There, weather manages only 2 of 5 years at 4 weeks
+> (2.30% gain) — not close to the rule at any horizon. The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never
+> changed.
 
-- The model's lead over the baseline grows with the horizon: 5.2% → 6.1% → 11.9%.
-- Weather passes the rule only at 4 weeks, and narrowly: 2.56% gain against the 2% bar, 3 of 5 years against the
-  3-of-5 bar. The wins are 2022 (15.21 → 15.16, only 0.05 cases — within noise), 2023 (27.31 → 26.18, the largest
-  outbreak year) and 2024 (12.21 → 11.03); it loses in 2021 and 2025. It helps most in high-transmission years,
-  consistent with rain affecting mosquito breeding weeks before cases are reported. So the 4-week result is
-  fragile; the next step is a confidence interval for the gain.
+- The model's lead over the baseline is 6.5% / 6.0% / 10.1% at 1 / 2 / 4 weeks — largest at 4 weeks.
+- Weather does not pass the rule at any horizon. Earlier runs with early stopping on showed a larger 4-week gain
+  (2.56% on a Mac); with deterministic training it is 2.30%, and only 2 of 5 years, not 3. Weather's effect is
+  about the size of the model's run-to-run variation, so with this data it cannot be distinguished from noise.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
 ## API
 A FastAPI service returns a forecast for any of the 26 areas, 1, 2 or 4 weeks ahead.
 
 ```bash
-python -m src.train                 # creates models/model_h1.joblib, model_h2.joblib, model_h4.joblib
-uvicorn src.api:app --reload        # start the API
+uvicorn src.api:app --reload        # start the API (needs models/ from python -m src.train)
 ```
 Then open **http://127.0.0.1:8000/docs** for interactive documentation.
 
@@ -245,7 +246,7 @@ Example: `GET /forecast/colombo?weeks_ahead=1`
   "cases_that_week": 584,
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 526.6,
+  "forecast_cases": 499.7,
   "weeks_still_being_reported": 4
 }
 ```
