@@ -34,6 +34,16 @@ def test_partial_week_is_nan():
     assert np.isnan(weekly["rain"].iloc[1])
 
 
+def test_one_null_daily_value_only_nans_that_variable():
+    daily = make_daily(7)  # a full 7-day week, but one day's rain reading is missing
+    daily.loc[3, "precipitation_sum"] = np.nan
+    weekly = weekly_weather(daily, make_raw(1))
+
+    assert np.isnan(weekly["rain"].iloc[0])
+    assert weekly["temp"].iloc[0] == 27.0
+    assert weekly["humidity"].iloc[0] == 80.0
+
+
 def test_features_use_only_past_and_current_weeks():
     n = 3 * WINDOW
     weekly = weekly_weather(make_daily(7 * n), make_raw(n))

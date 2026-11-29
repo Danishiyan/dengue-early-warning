@@ -5,7 +5,13 @@ import pytest
 
 from src.anomalies import add_rain_anomalies
 from src.train import FEATURE_SETS
-from src.weather_followup import final_test, pick_variant, read_chosen_variant, select_variant
+from src.weather_followup import (
+    final_test,
+    pick_variant,
+    read_chosen_variant,
+    run_selection,
+    select_variant,
+)
 
 
 def test_b_is_chosen_only_when_strictly_lower():
@@ -23,6 +29,42 @@ def test_a_is_chosen_when_lower():
 def test_select_variant_rejects_a_final_test_year():
     with pytest.raises(AssertionError):
         select_variant(1, validation_years=[2021])
+
+
+def test_select_variant_rejects_a_partial_year_list():
+    with pytest.raises(AssertionError):
+        select_variant(1, validation_years=[2019])
+
+
+def test_select_variant_rejects_non_finite_mae(monkeypatch):
+    def fake_cross_validate(data, features, fold_transform=None, test_years=None):
+        years = pd.Index([2016, 2017, 2018, 2019, 2020], name="test_year")
+        model_mae = [1.0, 1.0, float("nan"), 1.0, 1.0]
+        return pd.DataFrame({"baseline_last_week": 1.0, "model": model_mae}, index=years)
+
+    monkeypatch.setattr("src.weather_followup.cross_validate", fake_cross_validate)
+    monkeypatch.setattr("src.weather_followup.load_training_data", lambda h: pd.DataFrame())
+
+    with pytest.raises(AssertionError):
+        select_variant(1)
+
+
+def test_run_selection_never_evaluates_years_2021_or_later(monkeypatch, tmp_path):
+    seen_years = []
+
+    def fake_cross_validate(data, features, fold_transform=None, test_years=None):
+        seen_years.extend(test_years)
+        idx = pd.Index(test_years, name="test_year")
+        return pd.DataFrame({"baseline_last_week": 1.0, "model": 1.0}, index=idx)
+
+    monkeypatch.setattr("src.weather_followup.cross_validate", fake_cross_validate)
+    monkeypatch.setattr("src.weather_followup.load_training_data", lambda h: pd.DataFrame())
+    monkeypatch.setattr("src.weather_followup.SELECTION_CSV", tmp_path / "v14_selection.csv")
+
+    run_selection()
+
+    assert seen_years  # sanity: cross_validate was actually called
+    assert max(seen_years) < 2021
 
 
 def make_selection_file(tmp_path, horizon: int, chosen: str) -> pd.DataFrame:
