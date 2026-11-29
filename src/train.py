@@ -11,6 +11,7 @@ from src.baselines import REPORTS_DIR, mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
 from src.features import FEATURES_CSV, HORIZONS, LAGS, WEATHER_FEATURES
 from src.log import setup_logging
+from src.provenance import save_provenance
 
 logger = logging.getLogger(__name__)
 
@@ -117,3 +118,11 @@ if __name__ == "__main__":
         path.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(final_model, path)
         logger.info("Saved %s", path.relative_to(PROJECT_ROOT))
+
+    record = save_provenance(MODELS_DIR / "provenance.json")
+    save_provenance(REPORTS_DIR / "provenance.json")
+    logger.info(
+        "Saved provenance: commit %s, dengue data %s",
+        record["code_commit"][:12],
+        record["data"]["dengue_rda_sha256"][:12],
+    )

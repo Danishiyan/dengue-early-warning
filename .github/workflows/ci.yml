@@ -53,6 +53,7 @@ jobs:
     env:
       OMP_NUM_THREADS: "1"
       LOKY_MAX_CPU_COUNT: "1"
+      GIT_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

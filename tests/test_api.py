@@ -109,6 +109,12 @@ def test_ready_reports_models_and_data():
     assert "fresh" in body
 
 
+def test_ready_reports_provenance():
+    provenance = client.get("/ready").json()["provenance"]
+    assert len(provenance["code_commit"]) == 12
+    assert len(provenance["dengue_rda_sha256"]) == 12
+
+
 def test_ready_returns_503_when_a_model_cannot_load(monkeypatch):
     def broken(horizon):
         raise FileNotFoundError

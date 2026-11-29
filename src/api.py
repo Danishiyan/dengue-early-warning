@@ -1,5 +1,6 @@
 """Web API that serves dengue forecasts 1, 2 or 4 weeks ahead."""
 
+import json
 import logging
 from datetime import date
 from functools import lru_cache
@@ -11,7 +12,7 @@ from pydantic import BaseModel
 
 from src.config import load_config
 from src.features import FEATURES_CSV, HORIZONS, RECENT_WEEKS
-from src.train import FEATURE_SETS, SERVE, model_path
+from src.train import FEATURE_SETS, MODELS_DIR, SERVE, model_path
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,16 @@ def freshness(target_week: pd.Timestamp) -> dict:
     }
 
 
+@lru_cache
+def load_provenance() -> dict:
+    """What data, code and environment produced the served models, if recorded."""
+    path = MODELS_DIR / "provenance.json"
+    if not path.exists():
+        logger.warning("No provenance.json found at %s", path)
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
@@ -160,6 +171,15 @@ def ready() -> dict:
         logger.exception("Not ready: a model or the data could not be loaded")
         raise HTTPException(status_code=503, detail="Models or data not available") from err
     age = data_age_weeks()
+    prov = load_provenance()
+    provenance = {
+        "trained_at": prov.get("trained_at"),
+        "code_commit": (prov.get("code_commit") or "")[:12],
+        "dengue_rda_sha256": (prov.get("data", {}).get("dengue_rda_sha256") or "")[:12],
+        "weather_csv_sha256": (prov.get("data", {}).get("weather_csv_sha256") or "")[:12],
+        "weather_end": prov.get("data", {}).get("weather_end"),
+        "platform": prov.get("environment", {}).get("platform"),
+    }
     return {
         "status": "ready",
         "horizons": sorted(SERVE),
@@ -167,4 +187,5 @@ def ready() -> dict:
         "data_last_week": data_last_week().date().isoformat(),
         "data_age_weeks": age,
         "fresh": age <= FRESHNESS["max_data_age_weeks"],
+        "provenance": provenance,
     }
