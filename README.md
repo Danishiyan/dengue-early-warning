@@ -284,6 +284,12 @@ The same Docker image is deployed to **Render** (free web service, Singapore reg
 
 **Next:** deploy the same image to Azure Container Apps (no code changes needed, since the port comes from `PORT`).
 
+**Data check:** a weekly scheduled workflow (`.github/workflows/data-check.yml`, Mondays 02:17 UTC) re-downloads the
+raw data to a temp folder, validates it (columns, dates, non-negative integer cases, no duplicates, 26 areas, no
+reporting gap over 9 days) and fails CI if anything is wrong; if the newest week is older than
+`freshness.max_data_age_weeks`, it opens or updates a "Data source is late" GitHub issue instead. Scheduled workflows
+only run from the default branch, so this starts running once this PR is merged to `main`.
+
 ## Project structure
 ```
 data/
