@@ -8,7 +8,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
-from src.features import FEATURES_CSV, RECENT_WEEKS
+from src.features import FEATURES_CSV, HORIZONS, RECENT_WEEKS
 from src.train import FEATURE_SETS, SERVE, model_path
 
 logger = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ app = FastAPI(
         "Forecasts dengue cases for 26 Sri Lankan health areas, 1, 2 or 4 weeks after "
         "the latest fully reported week."
     ),
-    version="1.2.1",
+    version="1.2.2",
 )
 
 
@@ -45,11 +45,20 @@ def load_latest_rows() -> pd.DataFrame:
     The newest weeks are still being reported (`is_recent`), so their counts are too low.
     Forecasting from them would look like a sudden drop or rise, so they are skipped.
     """
-    df = pd.read_csv(FEATURES_CSV, parse_dates=["start_date"])
+    week_cols = [f"target_h{h}_week" for h in HORIZONS]
+    df = pd.read_csv(FEATURES_CSV, parse_dates=["start_date", *week_cols])
     df["district"] = df["district"].astype("category")
     df = df.sort_values(["district", "start_date"])
     complete = df[~df["is_recent"]]
     return complete.groupby("district", observed=True).tail(1)
+
+
+def forecast_week(row: pd.Series, horizon: int) -> pd.Timestamp:
+    """The real date of the forecast week, or +horizon weeks if the label week doesn't exist yet."""
+    label_week = row[f"target_h{horizon}_week"]
+    if pd.notna(label_week):
+        return label_week
+    return row["start_date"] + pd.Timedelta(weeks=horizon)
 
 
 @app.get("/health")
@@ -79,7 +88,7 @@ def forecast(
     features = FEATURE_SETS[SERVE[weeks_ahead]]
     prediction = float(load_model(weeks_ahead).predict(row[features])[0])
     latest = row.iloc[0]
-    target_week = latest["start_date"] + pd.Timedelta(weeks=weeks_ahead)
+    target_week = forecast_week(latest, weeks_ahead)
     return Forecast(
         district=str(latest["district"]),
         based_on_week=latest["start_date"].date().isoformat(),
