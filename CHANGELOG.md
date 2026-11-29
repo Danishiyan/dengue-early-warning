@@ -5,6 +5,9 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Documentation
+- Claims made more precise after an external review: weather result, fixed-size training, canonical environment,
+  rolling-origin evaluation, baseline naming. README example response updated to the live v1.2.2 output.
 
 ## [1.2.2] - 2026-11-29
 ### Added

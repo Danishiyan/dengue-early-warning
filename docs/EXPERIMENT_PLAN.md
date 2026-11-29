@@ -37,11 +37,16 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - v1.2.0: weather passed at 4 weeks (4 of 5 years, rounded MAE). A CV leak was then found and fixed, which dropped
   4 weeks to 2 of 5 years (not adopted at any horizon). Using the real label-week dates and comparing MAE at full
   precision instead of rounded to 0.1 cases reversed that again: 4 weeks passed at 3 of 5 years, 2.56% gain, on the
-  machine that produced v1.2.1 — flagged there as a fragile, narrow result.
-- v1.2.2: the fragility traced to early stopping (sklearn's default above 10,000 rows), which let each fold stop
-  anywhere between 57 and 100 trees and amplified tiny floating-point differences between machines; thread count
-  was tested directly and had no effect. With early stopping off (fixed 100 trees) and numbers published from a
-  canonical CI environment, weather passes only 2 of 5 years at 4 weeks (2.30% gain, largest of the three
-  horizons) — nowhere near the rule. Weather is not adopted at any horizon; the hypothesis (weather adds more
-  value at longer horizons) is not supported.
+  machine that produced v1.2.1 — flagged there as a fragile, narrow result. v1.2.1 changed the comparison to full
+  precision after results were known (a corrective change). Frozen from now on: full precision, strict less-than,
+  no rounding before comparison.
+- v1.2.2: our diagnosis — with early stopping on, the number of trees per fold varied from 57 to 100 at 1 week;
+  changing the thread count on a Mac changed nothing. The varying tree count was amplifying tiny floating-point
+  differences between machines enough to flip the close 4-week decision. With fixed-size training (100 trees,
+  early stopping off), published from one canonical environment (the CI `results` job) chosen to match
+  production, weather passes only 2 of 5 years at 4 weeks (2.30% gain, largest of the three horizons) — nowhere
+  near the rule. Weather did not meet the pre-registered rule, so it is not used at any horizon; this experiment
+  (one model per setting, five yearly test folds) does not establish whether the small effect is real, and the
+  hypothesis (weather adds more value at longer horizons) is not supported. The source data is still downloaded
+  live, so these numbers can change when it changes.
   Model vs baseline (canonical CI numbers): 6.5% / 6.0% / 10.1% lower MAE at 1 / 2 / 4 weeks.
