@@ -14,13 +14,18 @@ All notable changes to this project are listed here. The format follows
 - API forecast dates use the actual label week (`target_h{h}_week`) instead of assuming every reporting week is
   exactly 7 days; falls back to +7×h only when that label doesn't exist yet.
 - README setup order now matches the CI `results` job exactly.
+- Training is now deterministic: `early_stopping: false` and `max_iter: 100` in config, so every model always
+  trains exactly 100 trees. With early stopping on (sklearn's default above 10,000 rows), each fold stopped
+  anywhere between 57 and 100 trees depending on a small validation split, which amplified tiny floating-point
+  differences between machines enough to flip the close 4-week weather decision between v1.2.1 and the first
+  v1.2.2 CI run. Thread count (`OMP_NUM_THREADS`, `LOKY_MAX_CPU_COUNT`) was tested directly and has no effect.
 ### Changed
-- Published results replaced by the CI numbers, which differ from the Mac-local numbers in v1.2.1 enough to change
-  a decision: weather no longer passes the rule at any horizon (largest gain 0.79% at 4 weeks, 1 of 5 years,
-  against a 2%/3-of-5 bar). `model.serve` is now `{1: v1, 2: v1, 4: v1}`.
-- Model vs baseline: 5.8% / 7.0% / 10.4% lower MAE at 1 / 2 / 4 weeks. 2023 (the largest outbreak year) now shows
-  the model ahead of the baseline too (18.04 → 17.78), by a smaller margin than the other years. Area win count
-  unchanged at 21 of 26 in 2025.
+- Published results replaced by the CI numbers (deterministic training), which differ from the Mac-local numbers
+  in v1.2.1 enough to change a decision: weather no longer passes the rule at any horizon (largest gain 2.30% at
+  4 weeks, but only 2 of 5 years, against a 2%-and-3-of-5 bar). `model.serve` is now `{1: v1, 2: v1, 4: v1}`.
+- Model vs baseline: 6.5% / 6.0% / 10.1% lower MAE at 1 / 2 / 4 weeks. 2023 (the largest outbreak year) now shows
+  the model ahead of the baseline too (18.04 → 17.87), by a much smaller margin than the other years. Area win
+  count is 22 of 26 in 2025 (up from 21: Hambanthota's tie became a win).
 
 ## [1.2.1] - 2026-11-29
 ### Fixed

@@ -15,8 +15,8 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 ## 3. Goal and success metrics
 | Goal | Metric | v1 status |
 |---|---|---|
-| Forecast better than the simplest guess | Average MAE below the "same as last week" baseline in time-series CV (2021–2025) | ✅ 10.68 vs 11.34 cases per area per week |
-| Useful in most areas | Model beats the baseline in most areas in the latest full year | ✅ 21 of 26 areas (2025) |
+| Forecast better than the simplest guess | Average MAE below the "same as last week" baseline in time-series CV (2021–2025) | ✅ 10.60 vs 11.34 cases per area per week |
+| Useful in most areas | Model beats the baseline in most areas in the latest full year | ✅ 22 of 26 areas (2025) |
 | Easy to use | Public API with `/health`, `/areas`, `/forecast/{area}` and docs | ✅ live on Render: https://dengue-early-warning-lwgf.onrender.com/docs |
 | Safe to run | Cloud deployment with a budget alert and basic monitoring | ☐ planned |
 
@@ -48,4 +48,4 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 | v1.1.0 | Weather features tested with a rule set in advance; not adopted for 1-week forecasts |
 | v1.2.0 | ✅ Forecasts 1, 2 and 4 weeks ahead, each with and without weather |
 | v1.2.1 | ✅ Fixed two cross-validation issues (a leak, then a label-week/rounding assumption); weather passed the rule at 4 weeks on the machine that produced this release |
-| v1.2.2 | ✅ Published numbers now come from a canonical CI environment (`reports/environment.txt`); there weather fails at every horizon, so all horizons serve v1 |
+| v1.2.2 | ✅ Turned off early stopping (fixed 100 trees) and published numbers from a canonical CI environment (`reports/environment.txt`); weather fails at every horizon there, so all horizons serve v1 |

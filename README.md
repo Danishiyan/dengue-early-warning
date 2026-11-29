@@ -14,7 +14,7 @@ Example: `GET /forecast/colombo`
   "cases_that_week": 584,
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 526.6,
+  "forecast_cases": 499.7,
   "weeks_still_being_reported": 4
 }
 ```
@@ -24,9 +24,9 @@ Example: `GET /forecast/colombo`
 
 | Weeks ahead | Baseline | Model | Lead over baseline | Features |
 |---|---|---|---|---|
-| 1 | 11.34 | 10.68 | 5.8% | case history |
-| 2 | 13.03 | 12.12 | 7.0% | case history |
-| 4 | 17.07 | 15.30 | 10.4% | case history |
+| 1 | 11.34 | 10.60 | 6.5% | case history |
+| 2 | 13.03 | 12.25 | 6.0% | case history |
+| 4 | 17.07 | 15.35 | 10.1% | case history |
 
 > Project 2 of my AI/ML portfolio · v1.2 deployed on Render · Azure deployment planned.
 
@@ -39,7 +39,7 @@ flowchart TD
     A["MoH weekly data (.rda)"] -->|download_data.py| B[("dengue_weekly.csv")]
     B -->|features.py| C[("features.csv")]
     C -->|baselines.py| D["Baselines: MAE 11.34"]
-    C -->|train.py| E["Gradient boosting: MAE 10.68"]
+    C -->|train.py| E["Gradient boosting: MAE 10.60"]
     E -->|joblib| F[("model_h1.joblib, model_h2.joblib, model_h4.joblib")]
     F --> G["FastAPI service"]
     G --> H["Docker image"]
@@ -133,18 +133,18 @@ python -m src.baselines   # print baseline MAE, save chart + reports/baseline_re
 |---|---|---|
 | 2021 | 7.1 | **6.9** |
 | 2022 | 12.1 | **11.0** |
-| 2023 | 18.0 | **17.8** (largest outbreak year, by a small margin) |
-| 2024 | 10.7 | **9.4** |
-| 2025 | 8.8 | **8.4** |
-| **Average** | 11.34 | **10.68** (5.8% lower error) |
+| 2023 | 18.0 | **17.9** (largest outbreak year, by a small margin) |
+| 2024 | 10.7 | **9.1** |
+| 2025 | 8.8 | **8.1** |
+| **Average** | 11.34 | **10.60** (6.5% lower error) |
 
-**Per area (2025):** the model beats the baseline in **21 of 26 areas**. It does **not** in Trincomalee, Batticaloa, Hambanthota (tie) or in the two largest, Colombo and Gampaha, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
+**Per area (2025):** the model beats the baseline in **22 of 26 areas**. It does **not** in Colombo (a tie), Gampaha, Batticaloa and Trincomalee, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
 
 ![Forecasts for Colombo, Kandy and Jaffna in 2025](reports/figures/07_forecasts_2025.png)
 
 **What I learned:** the first model was ~15% *worse* than the baseline because this week's cases were missing from the features and the training loss (squared error) didn't match the reported metric (MAE). Fixing both made it beat the baseline. A unit test now guards the feature list.
 
-**Limitations:** gains are modest (5.8%), and smallest in 2023, the largest outbreak year; case history alone can't anticipate sudden outbreaks in big areas. Try predicting the % change for large areas, where absolute errors are biggest. Published numbers come from the CI `results` job (Linux, Python 3.12, one thread — the same settings as the production image; see reports/environment.txt). Other machines can differ by up to about 0.9 percentage points (e.g. a Mac), because gradient boosting adds floating-point numbers in a different order.
+**Limitations:** gains are modest (6.5%), and smallest in 2023, the largest outbreak year; case history alone can't anticipate sudden outbreaks in big areas. Try predicting the % change for large areas, where absolute errors are biggest. Published numbers come from the CI `results` job (Linux x86, Python 3.12). Early stopping is off, so every model uses exactly 100 trees. With early stopping on (sklearn's default above 10,000 rows) the number of trees varied between 57 and 100 per fold and amplified tiny floating-point differences between machines. A small difference remains between CPU types (e.g. an ARM Mac vs x86 Linux), up to about 0.07 MAE at 4 weeks. Thread count has no effect.
 
 ```bash
 python -m src.evaluate   # per-area errors + forecast chart for 2025
@@ -175,16 +175,16 @@ Numbers are from the CI `results` job, canonical environment (see **Early warnin
 
 | Test year | Same as last week | v1 (case history) | v2 (+ weather) |
 |---|---|---|---|
-| 2021 | 7.14 | 6.9 | **6.88** |
-| 2022 | 12.1 | **11.01** | 11.11 |
-| 2023 | 18.04 | 17.78 | **17.75** |
-| 2024 | 10.67 | 9.37 | **9.28** |
-| 2025 | 8.76 | 8.36 | **8.06** |
-| **Average** | 11.34 | 10.68 | **10.62** |
+| 2021 | 7.14 | **6.88** | 6.98 |
+| 2022 | 12.1 | **10.96** | 11.05 |
+| 2023 | 18.04 | **17.87** | 17.89 |
+| 2024 | 10.67 | 9.15 | **8.98** |
+| 2025 | 8.76 | 8.14 | **8.1** |
+| **Average** | 11.34 | **10.6** | 10.6 |
 
-**Result: weather did not pass at 1 week.** It lowered the average error by only 0.63% (well below the 2% bar), even though it was better in 4 of 5 years, so the live API uses v1 for 1-week forecasts.
+**Result: weather did not pass at 1 week.** It lowered the average error by only 0.05% (effectively nothing, well below the 2% bar), even though it was better in 2 of 5 years, so the live API uses v1 for 1-week forecasts.
 
-**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little even in most years. 2023, the largest outbreak year, is the model's smallest edge over the baseline either way (17.78 or 17.75 vs 18.04). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds nothing measurable. Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
 
 ```bash
 python -m src.experiment   # v1 vs v2 for every horizon, same CV -> MLflow runs + reports/horizons_summary.csv, horizons_by_year.csv
@@ -197,26 +197,29 @@ average MAE is at least 2% lower than without it (v1) AND better in at least 3 o
 
 | Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
 |---|---|---|---|---|---|---|
-| 1 | 11.34 | 10.68 | 10.62 | 0.63% | 4 of 5 | v1 |
-| 2 | 13.03 | 12.12 | 12.09 | 0.24% | 2 of 5 | v1 |
-| 4 | 17.07 | 15.30 | 15.18 | 0.79% | 1 of 5 | v1 |
+| 1 | 11.34 | 10.60 | 10.60 | 0.05% | 2 of 5 | v1 |
+| 2 | 13.03 | 12.25 | 12.07 | 1.47% | 4 of 5 | v1 |
+| 4 | 17.07 | 15.35 | 15.00 | 2.30% | 2 of 5 | v1 |
 
 Numbers are from the CI `results` job: a canonical Linux environment, same thread settings as the production
-image (`reports/environment.txt`). "Years better" uses MAE at full precision — `reports/horizons_summary.csv`
-also keeps the coarser, rounded-to-0.1 count for transparency.
+image (`reports/environment.txt`), with early stopping off so every model uses exactly 100 trees. The rule needs
+**both** conditions: at 4 weeks the 2.30% gain alone would pass, but only 2 of 5 years do, so v1 is still served.
 
 ![MAE by forecast horizon](reports/figures/11_mae_by_horizon.png)
 
 > **Correction (v1.2.1 → v1.2.2):** v1.2.1 found and fixed two cross-validation issues — a leak, then a label-week
 > and rounding assumption — and, on a Mac, that left weather passing the rule at 4 weeks by a narrow margin (3 of
-> 5 years, 2.56% gain), flagged there as fragile. It was: running the identical code in CI's canonical Linux
-> environment gives different floating-point results, close enough to flip that decision. There, weather manages
-> only 1 of 5 years at 4 weeks (0.79% gain) — not close to the rule at any horizon. v1.2.2 treats the CI numbers as
-> authoritative and serves v1 everywhere. The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never changed.
+> 5 years, 2.56% gain), flagged there as fragile. It was: early stopping (sklearn's default above 10,000 rows) let
+> each fold stop anywhere between 57 and 100 trees, which amplified tiny floating-point differences between
+> machines enough to flip that close decision. v1.2.2 turns early stopping off (every model now trains a fixed 100
+> trees) and publishes from CI's canonical Linux environment. There, weather manages only 2 of 5 years at 4 weeks
+> (2.30% gain) — not close to the rule at any horizon. The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never
+> changed.
 
-- The model's lead over the baseline grows with the horizon: 5.8% → 7.0% → 10.4%.
-- Weather does not pass the rule at any horizon, and not narrowly: the best case is 4 weeks, where it is 0.79%
-  lower MAE and better in only 1 of 5 years (2023) — well short of the 2%-and-3-of-5 bar.
+- The model's lead over the baseline grows with the horizon: 6.5% → 6.0% → 10.1%.
+- Weather does not pass the rule at any horizon. Earlier runs with early stopping on showed a larger 4-week gain
+  (2.56% on a Mac); with deterministic training it is 2.30%, and only 2 of 5 years, not 3. Weather's effect is
+  about the size of the model's run-to-run variation, so with this data it cannot be distinguished from noise.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
 ## API
@@ -243,7 +246,7 @@ Example: `GET /forecast/colombo?weeks_ahead=1`
   "cases_that_week": 584,
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 526.6,
+  "forecast_cases": 499.7,
   "weeks_still_being_reported": 4
 }
 ```
