@@ -87,16 +87,19 @@ def cross_validate(
     features: list[str] = FEATURES,
     fold_transform: Callable[[pd.DataFrame, pd.DataFrame], tuple[pd.DataFrame, pd.DataFrame]]
     | None = None,
+    test_years: list[int] | None = None,
 ) -> pd.DataFrame:
     """Train on earlier years, test on each year, for the given feature set.
 
     Compare with 'same as last week'. fold_transform, if given, is applied to (train, test)
     inside each fold, after the split and before fitting (e.g. add_rain_anomalies, which must
-    only ever see each fold's own training years). Default None keeps every existing result
-    identical to before fold_transform existed.
+    only ever see each fold's own training years). test_years, if given, overrides the default
+    test years (e.g. v1.4's 2016-2020 validation years). Both default to None, keeping every
+    existing result identical to before these parameters existed.
     """
     rows = []
-    for year, train, test in time_series_folds(df):
+    folds = time_series_folds(df) if test_years is None else time_series_folds(df, test_years)
+    for year, train, test in folds:
         if fold_transform is not None:
             train, test = fold_transform(train, test)
         model = make_model().fit(train[features], train["target"])
