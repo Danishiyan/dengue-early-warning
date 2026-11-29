@@ -48,6 +48,30 @@ jobs:
       - name: Run tests
         run: python -m pytest -v
 
+  results:
+    runs-on: ubuntu-latest
+    env:
+      OMP_NUM_THREADS: "1"
+      LOKY_MAX_CPU_COUNT: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: "requirements*.txt"
+      - run: pip install -r requirements-dev.txt
+      - name: Reproduce published results (canonical environment = same settings as the Docker image)
+        run: |
+          python -m src.download_data && python -m src.download_weather && python -m src.features
+          python -m src.baselines && python -m src.train && python -m src.evaluate && python -m src.experiment
+          python --version > reports/environment.txt && pip freeze >> reports/environment.txt
+          date -u +"generated %Y-%m-%dT%H:%MZ" >> reports/environment.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: reports/
+
   docker:
     needs: test
     runs-on: ubuntu-latest
