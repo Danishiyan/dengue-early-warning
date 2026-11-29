@@ -105,8 +105,12 @@ def test_cross_validate_default_matches_explicit_none_fold_transform():
 
     result_default = cross_validate(df, features=["x"])
     result_explicit_none = cross_validate(df, features=["x"], fold_transform=None)
+    result_explicit_none_years = cross_validate(
+        df, features=["x"], fold_transform=None, test_years=None
+    )
 
     pd.testing.assert_frame_equal(result_default, result_explicit_none)
+    pd.testing.assert_frame_equal(result_default, result_explicit_none_years)
 
 
 def test_two_areas_never_mix():
