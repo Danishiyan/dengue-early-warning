@@ -135,6 +135,24 @@ def add_weather_features(weekly: pd.DataFrame) -> pd.DataFrame:
     return weekly[["district", "start_date", *WEATHER_FEATURES]]
 
 
+def check_weeks_complete(weekly: pd.DataFrame, raw: pd.DataFrame) -> None:
+    """Raise if any district's weekly weather is missing a reporting week.
+
+    add_weather_blocks shifts by row position, not by date, so a week silently missing from
+    `weekly` would shift every later block in that district onto the wrong weeks instead of
+    failing loudly. Every raw reporting week between a district's first and last weather week
+    must be present.
+    """
+    all_weeks = sorted(raw["start_date"].drop_duplicates())
+    for district, group in weekly.groupby("district"):
+        present = set(group["start_date"])
+        first, last = min(present), max(present)
+        missing = sorted(w for w in all_weeks if first <= w <= last and w not in present)
+        if missing:
+            dates = ", ".join(w.date().isoformat() for w in missing)
+            raise ValueError(f"{district}: missing weather week(s) {dates}")
+
+
 def add_weather_blocks(weekly: pd.DataFrame) -> pd.DataFrame:
     """Rain sum and mean temperature/humidity over three 4-week blocks per area (v1.4 variant A).
 
@@ -166,6 +184,7 @@ if __name__ == "__main__":
     daily = pd.read_csv(WEATHER_CSV, parse_dates=["date"])
     weekly = weekly_weather(daily, raw)
     weather = add_weather_features(weekly)
+    check_weeks_complete(weekly, raw)
     weather_blocks = add_weather_blocks(weekly)
     data = data.merge(weather, on=["district", "start_date"], how="left")
     data = data.merge(weather_blocks, on=["district", "start_date"], how="left")
