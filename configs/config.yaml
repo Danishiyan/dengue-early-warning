@@ -36,6 +36,12 @@ model:
 logging:
   level: INFO   # DEBUG shows more detail, WARNING shows only problems
 
+freshness:
+  max_data_age_weeks: 6   # input data older than this marks forecasts as stale (decided before v1.3.0)
+
+rate_limit:
+  per_minute: 60        # requests per client IP per minute; /health and /ready are not limited
+
 # v2: weather per health area from the Open-Meteo archive (data licence CC BY 4.0).
 # One point per area: its main town. Coordinates from the Open-Meteo geocoder,
 # each checked by hand (the geocoder first placed Matara in Indonesia).

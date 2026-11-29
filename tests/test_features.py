@@ -40,6 +40,50 @@ def test_lags_never_mix_areas():
     assert (area_b["lag_8"] >= 100).all()
 
 
+def test_rolling_level_4_is_mean_of_cases_and_three_lags():
+    out = add_features(make_data())
+    row = out[out["district"] == "A"].iloc[-1]
+
+    expected = pd.Series([row["cases"], row["lag_1"], row["lag_2"], row["lag_3"]]).mean()
+    assert row["rolling_level_4"] == expected
+
+
+def make_data_with_history(weeks: int = 60) -> pd.DataFrame:
+    """Two areas with enough weeks of history for a seasonal_naive lookback."""
+    dates = pd.date_range("2020-01-06", periods=weeks, freq="7D")
+    rows = []
+    for area, base in [("A", 0), ("B", 1000)]:
+        for i, date in enumerate(dates):
+            rows.append(
+                {
+                    "district": area,
+                    "start_date": date,
+                    "week_of_year": i % 52 + 1,
+                    "cases": base + i,
+                    "is_recent": False,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_seasonal_naive_h_is_52_minus_h_weeks_earlier_same_area():
+    # cases is base + a weekly index, so the value 52-h weeks earlier is always cases - (52 - h)
+    # for a row in the same area; a cross-area pull would land far from that (bases differ by 1000).
+    out = add_features(make_data_with_history())
+    for h in [1, 2, 4]:
+        valid = out[f"seasonal_naive_h{h}"].dropna()
+        assert len(valid) > 0
+        assert (valid == out.loc[valid.index, "cases"] - (52 - h)).all()
+
+
+def test_seasonal_naive_h_never_crosses_areas():
+    out = add_features(make_data_with_history())
+    area_b = out[out["district"] == "B"]
+    for h in [1, 2, 4]:
+        valid = area_b[f"seasonal_naive_h{h}"].dropna()
+        assert (valid >= 1000).all()
+
+
 def make_raw_with_gap() -> pd.DataFrame:
     """Raw-style rows for two areas; area B has no row for the 5th week."""
     dates = pd.date_range("2020-01-06", periods=20, freq="7D")

@@ -50,3 +50,35 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
   hypothesis (weather adds more value at longer horizons) is not supported. The source data is still downloaded
   live, so these numbers can change when it changes.
   Model vs baseline (canonical CI numbers): 6.5% / 6.0% / 10.1% lower MAE at 1 / 2 / 4 weeks.
+
+## v1.3: horizon-aligned baselines (written before results)
+- Baselines for a target h weeks ahead: current-week persistence (cases at t), rolling level (mean of cases t−3..t),
+  seasonal naive (cases at t+h−52, same area).
+- The headline compares the model with the strongest (lowest average MAE) baseline per horizon.
+- If the served model does not beat it on average MAE at a horizon, this is reported as beats_best_baseline = false
+  in reports/horizons_summary.csv and stated in the README. The model is not changed to win.
+- Official numbers come from the CI results job.
+
+## v1.3: macro-MAE and outbreak-week MAE (written before results)
+- Macro-MAE: average of per-area MAE (each of the 26 areas counts once), per test year, then averaged over years.
+- Outbreak week: an area-week whose target is above that area's 90th percentile of weekly cases in the fold's
+  TRAINING years (training data only). Outbreak-week MAE = MAE on those test weeks only.
+- Both reported for the served model and current-week persistence at every horizon. Reported, not used to choose models.
+
+## v1.4: weather follow-up (written 29 Nov 2026, before any code or results)
+- Question: do longer weather lags improve forecasts, especially in outbreak weeks?
+- Variants (only these two): A = rain sum, mean temperature and mean humidity in three blocks (weeks t−3..t,
+  t−7..t−4, t−11..t−8). B = A + each rain block minus that area's normal for the same weeks of the year, computed on
+  training years only.
+- Selection: compare A and B on validation test years 2016–2020 (same expanding-window CV, same model settings);
+  pick the lower average MAE. The 2021–2025 test years are not used for selection.
+- Final test: run the chosen variant ONCE on 2021–2025 per horizon. Adopt it at a horizon only if average MAE is at
+  least 2% lower than v1 AND lower in at least 3 of 5 years (full precision, strict less-than). Also report
+  outbreak-week MAE. Official numbers from the CI results job. If it fails, the served models stay unchanged.
+- Availability: every weather feature for week t uses only days up to the end of week t (end_date). A test will
+  check this for every block in both variants before any results are computed.
+- Data timing: weather arrives a few days after each day; dengue counts need ~4 weeks to be fully reported, so the
+  weather for week t is available when week t's forecast can be made.
+- Limitation: the backtest uses archive (reanalysis) weather, which is revised after first release; real-time
+  values may differ slightly, so live performance could be somewhat worse than the backtest.
+- Production stays on the v1 case-history models unless the final test meets the adoption rule.

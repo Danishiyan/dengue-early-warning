@@ -1,0 +1,38 @@
+name: Data check
+
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Check data
+        id: check
+        run: python -m src.check_data
+      - name: Open or update an issue if the data source is late
+        if: steps.check.outputs.late == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          number=$(gh issue list --repo "${{ github.repository }}" --state open --json number,title \
+            --jq '.[] | select(.title == "Data source is late") | .number' | head -n1)
+          if [ -z "$number" ]; then
+            gh issue create --repo "${{ github.repository }}" --title "Data source is late" --body-file "$GITHUB_STEP_SUMMARY"
+          else
+            gh issue comment "$number" --repo "${{ github.repository }}" --body-file "$GITHUB_STEP_SUMMARY"
+          fi

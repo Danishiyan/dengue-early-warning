@@ -1,7 +1,14 @@
 import mlflow
 import pandas as pd
 
-from src.experiment import EXPERIMENT, log_results, weather_wins
+from src.experiment import (
+    EXPERIMENT,
+    log_results,
+    macro_mae,
+    outbreak_threshold,
+    pick_best_baseline,
+    weather_wins,
+)
 
 
 def test_log_results_creates_one_run_per_method(tmp_path):
@@ -55,3 +62,33 @@ def test_weather_rule_uses_unrounded_mae_for_years_better():
     assert round(v1[0], 1) == round(v2[0], 1)
     rule = {"min_gain": 0.0, "min_years_better": 5}
     assert weather_wins(v1, v2, rule)
+
+
+def test_pick_best_baseline_picks_the_lowest_mae():
+    means = pd.Series({"persistence": 10.0, "rolling_level": 7.5, "seasonal_naive": 9.0})
+    name, value = pick_best_baseline(means)
+    assert name == "rolling_level"
+    assert value == 7.5
+
+
+def test_macro_mae_gives_each_area_equal_weight():
+    # Area A: 1 row, error 10. Area B: 9 rows, error 0. A plain (non-macro) MAE would be
+    # dominated by B's 9 rows and come out near 1.0; macro-MAE weighs the two areas equally.
+    test = pd.DataFrame(
+        {
+            "district": ["A", *["B"] * 9],
+            "target": [10, *[0] * 9],
+            "pred": [0] * 10,
+        }
+    )
+    assert macro_mae(test, "pred") == 5.0
+
+
+def test_outbreak_threshold_uses_training_rows_only():
+    # outbreak_threshold takes only the training rows, so an extreme test-year value (9999,
+    # never passed in here) cannot raise the threshold the way it would if test rows leaked in.
+    train = pd.DataFrame({"district": ["A"] * 10, "target": range(10)})
+    expected = train["target"].quantile(0.9)
+
+    assert outbreak_threshold(train)["A"] == expected
+    assert outbreak_threshold(train)["A"] < 9999

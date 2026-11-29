@@ -11,10 +11,11 @@ import matplotlib.pyplot as plt
 import mlflow
 import pandas as pd
 
+from src.baselines import mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
 from src.features import HORIZONS
 from src.log import setup_logging
-from src.train import FEATURE_SETS, cross_validate, load_training_data
+from src.train import FEATURE_SETS, SERVE, cross_validate, load_training_data, make_model
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +78,80 @@ def experiment_params(feature_set: str, horizon: int = 1) -> dict[str, dict]:
     }
 
 
+def baseline_mae_by_year(data: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """Per-fold MAE for persistence, rolling level and seasonal naive, aligned with the CV folds.
+
+    seasonal_naive has no value for rows less than 52 weeks into an area's history, so those
+    rows are skipped only for that baseline (the other two use every row in the fold).
+    """
+    rows = []
+    for year, _train, test in time_series_folds(data):
+        row = {"test_year": year}
+        row["persistence"] = mae(test["target"], test["cases"])
+        row["rolling_level"] = mae(test["target"], test["rolling_level_4"])
+        valid = test.dropna(subset=["seasonal_naive"])
+        skipped = len(test) - len(valid)
+        if skipped:
+            logger.info(
+                "%d week(s) ahead, test year %d: skipped %d row(s) with no seasonal_naive baseline",
+                horizon,
+                year,
+                skipped,
+            )
+        row["seasonal_naive"] = mae(valid["target"], valid["seasonal_naive"])
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("test_year")
+
+
+def macro_mae(test: pd.DataFrame, pred_col: str) -> float:
+    """MAE averaged over areas: each of the 26 areas counts once, regardless of row count."""
+    errors = (test["target"] - test[pred_col]).abs()
+    per_area = errors.groupby(test["district"], observed=True).mean()
+    return float(per_area.mean())
+
+
+def outbreak_threshold(train: pd.DataFrame) -> pd.Series:
+    """Per-area 90th percentile of the target, using training rows only."""
+    return train.groupby("district", observed=True)["target"].quantile(0.9)
+
+
+def extra_metrics_by_year(data: pd.DataFrame, features: list[str], horizon: int) -> pd.DataFrame:
+    """Macro-MAE and outbreak-week MAE for the served model and persistence, per test year.
+
+    An outbreak week is a test row whose target is above that area's 90th percentile target
+    in the fold's training rows, so the threshold never sees test-year data.
+    """
+    rows = []
+    for year, train, test in time_series_folds(data):
+        model = make_model().fit(train[features], train["target"])
+        test = test.copy()
+        test["_pred"] = model.predict(test[features])
+
+        threshold = outbreak_threshold(train)
+        outbreak = test["target"] > test["district"].map(threshold)
+        outbreak_test = test[outbreak]
+
+        rows.append(
+            {
+                "test_year": year,
+                "horizon": horizon,
+                "macro_model": macro_mae(test, "_pred"),
+                "macro_persistence": macro_mae(test, "cases"),
+                "outbreak_weeks": int(outbreak.sum()),
+                "outbreak_mae_model": mae(outbreak_test["target"], outbreak_test["_pred"]),
+                "outbreak_mae_persistence": mae(outbreak_test["target"], outbreak_test["cases"]),
+            }
+        )
+    return pd.DataFrame(rows).set_index("test_year")
+
+
+def pick_best_baseline(means: pd.Series) -> tuple[str, float]:
+    """The naive baseline (persistence, rolling_level or seasonal_naive) with the lowest MAE."""
+    candidates = means[["persistence", "rolling_level", "seasonal_naive"]]
+    name = candidates.idxmin()
+    return name, candidates[name]
+
+
 def weather_wins(v1: pd.Series, v2: pd.Series, rule: dict = RULE) -> bool:
     """Pre-registered rule: v2 needs a large enough average gain AND enough winning years."""
     gain = 1 - v2.mean() / v1.mean()
@@ -110,7 +185,7 @@ if __name__ == "__main__":
         "tracking_uri": f"sqlite:///{MLRUNS_DIR / 'mlflow.db'}",
         "artifact_dir": MLRUNS_DIR / "artifacts",
     }
-    by_year, summary = [], []
+    by_year, extra_by_year, summary = [], [], []
     for h in HORIZONS:
         data = load_training_data(h)
         v1 = cross_validate(data, FEATURE_SETS["v1"])
@@ -118,12 +193,31 @@ if __name__ == "__main__":
         log_results(v1, experiment_params("v1", h), **store, version="v1", horizon=h)
         log_results(v2[["model"]], experiment_params("v2", h), **store, version="v2", horizon=h)
 
+        baselines = baseline_mae_by_year(data, h)
         table = pd.DataFrame(
-            {"baseline": v1["baseline_last_week"], "v1": v1["model"], "v2": v2["model"]}
+            {
+                "baseline": baselines["persistence"],  # kept for continuity; same as persistence
+                "persistence": baselines["persistence"],
+                "rolling_level": baselines["rolling_level"],
+                "seasonal_naive": baselines["seasonal_naive"],
+                "v1": v1["model"],
+                "v2": v2["model"],
+            }
         )
         by_year.append(table.assign(horizon=h))
         chosen = "v2" if weather_wins(v1["model"], v2["model"]) else "v1"
         means = table.mean()
+        served_mae = means[chosen]
+        best_baseline, best_baseline_mae = pick_best_baseline(means)
+        lead_vs_best_pct = (1 - served_mae / best_baseline_mae) * 100
+
+        extra = extra_metrics_by_year(data, FEATURE_SETS[SERVE[h]], h)
+        extra_by_year.append(extra.assign(horizon=h))
+        extra_means = extra.mean()
+        outbreak_lead_pct = (
+            1 - extra_means["outbreak_mae_model"] / extra_means["outbreak_mae_persistence"]
+        ) * 100
+
         summary.append(
             {
                 "horizon": h,
@@ -135,11 +229,24 @@ if __name__ == "__main__":
                 "v2_years_better_rounded": int((table["v2"].round(1) < table["v1"].round(1)).sum()),
                 "chosen": chosen,
                 "beats_baseline": bool(means[chosen] < means["baseline"]),
+                "persistence": means["persistence"],
+                "rolling_level": means["rolling_level"],
+                "seasonal_naive": means["seasonal_naive"],
+                "best_baseline": best_baseline,
+                "best_baseline_mae": best_baseline_mae,
+                "lead_vs_best_pct": lead_vs_best_pct,
+                "beats_best_baseline": bool(served_mae < best_baseline_mae),
+                "macro_model": extra_means["macro_model"],
+                "macro_persistence": extra_means["macro_persistence"],
+                "outbreak_mae_model": extra_means["outbreak_mae_model"],
+                "outbreak_mae_persistence": extra_means["outbreak_mae_persistence"],
+                "outbreak_lead_pct": outbreak_lead_pct,
             }
         )
 
     reports = PROJECT_ROOT / "reports"
     pd.concat(by_year).round(2).to_csv(reports / "horizons_by_year.csv")
+    pd.concat(extra_by_year).round(2).to_csv(reports / "horizons_extra_by_year.csv")
     summary = pd.DataFrame(summary)
     summary.to_csv(reports / "horizons_summary.csv", index=False)
     plot_horizons(summary, reports / "figures" / "11_mae_by_horizon.png")

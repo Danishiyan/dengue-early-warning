@@ -1,12 +1,23 @@
 """Tests for the forecast API."""
 
+import time
+from datetime import date
+
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
-from src.api import app, forecast_week
+from src.api import RATE_LIMIT, app, data_last_week, forecast_week, reset_rate_limit
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    reset_rate_limit()
+    yield
+    reset_rate_limit()
 
 
 def test_health():
@@ -78,3 +89,75 @@ def test_forecast_week_uses_the_real_label_week():
 def test_forecast_week_falls_back_when_the_label_week_is_missing():
     row = pd.Series({"start_date": pd.Timestamp("2026-09-07"), "target_h4_week": pd.NaT})
     assert forecast_week(row, 4) == pd.Timestamp("2026-09-07") + pd.Timedelta(weeks=4)
+
+
+def test_old_forecast_is_marked_stale(monkeypatch):
+    monkeypatch.setattr("src.api.current_date", lambda: date(2026, 11, 29))
+    body = client.get("/forecast/colombo").json()
+    assert body["stale"] is True
+    assert body["warning"] is not None
+    assert body["data_age_weeks"] > 6
+    assert "1.3.0" in body["model_version"]
+
+
+def test_fresh_forecast_is_not_stale(monkeypatch):
+    monkeypatch.setattr(
+        "src.api.current_date", lambda: (data_last_week() + pd.Timedelta(days=1)).date()
+    )
+    body = client.get("/forecast/colombo?weeks_ahead=4").json()
+    assert body["stale"] is False
+    assert body["warning"] is None
+    assert body["data_age_weeks"] == 0
+
+
+def test_ready_reports_models_and_data():
+    body = client.get("/ready").json()
+    assert body["status"] == "ready"
+    assert body["horizons"] == [1, 2, 4]
+    assert body["areas"] == 26
+    assert "fresh" in body
+
+
+def test_ready_reports_provenance():
+    provenance = client.get("/ready").json()["provenance"]
+    assert len(provenance["code_commit"]) == 12
+    assert len(provenance["dengue_rda_sha256"]) == 12
+
+
+def test_ready_returns_503_when_a_model_cannot_load(monkeypatch):
+    def broken(horizon):
+        raise FileNotFoundError
+
+    monkeypatch.setattr("src.api.load_model", broken)
+    assert client.get("/ready").status_code == 503
+
+
+def test_60_requests_succeed_then_the_61st_is_rate_limited():
+    for _ in range(RATE_LIMIT):
+        assert client.get("/areas").status_code == 200
+    response = client.get("/areas")
+    assert response.status_code == 429
+    assert "Retry-After" in response.headers
+    assert "Too many requests" in response.json()["detail"]
+
+
+def test_a_different_forwarded_for_ip_is_not_blocked():
+    for _ in range(RATE_LIMIT):
+        client.get("/areas", headers={"X-Forwarded-For": "1.1.1.1"})
+    assert client.get("/areas", headers={"X-Forwarded-For": "1.1.1.1"}).status_code == 429
+
+    assert client.get("/areas", headers={"X-Forwarded-For": "2.2.2.2"}).status_code == 200
+
+
+def test_health_is_never_rate_limited():
+    for _ in range(100):
+        assert client.get("/health").status_code == 200
+
+
+def test_the_next_minute_resets_the_count(monkeypatch):
+    for _ in range(RATE_LIMIT):
+        client.get("/areas")
+    assert client.get("/areas").status_code == 429
+
+    monkeypatch.setattr("src.api.now", lambda: time.time() + 60)
+    assert client.get("/areas").status_code == 200
