@@ -5,8 +5,13 @@
 [![Licence](https://img.shields.io/github/license/Danishiyan/dengue-early-warning)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/release/python-3120/)
 
-Forecasts dengue cases 1, 2 and 4 weeks ahead for Sri Lanka's 26 health areas, for Ministry of
-Health teams and health planners, from weekly case data.
+Forecasts dengue cases 1, 2 and 4 weeks ahead for Sri Lanka's 26 health areas, from weekly
+Ministry of Health case data. Built as a decision-support demo for health planners — not an
+official Ministry of Health tool.
+
+## Why it matters
+Dengue is one of Sri Lanka's biggest public-health problems. Outbreaks follow rain and
+temperature with a delay of a few weeks, so earlier forecasts give health teams time to act.
 
 **🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com/docs](https://dengue-early-warning-lwgf.onrender.com/docs) —
 try `GET /forecast/{area}?weeks_ahead=` in the browser (first request after a quiet period can
@@ -54,7 +59,8 @@ Solid arrows show data flow (labelled with the script that runs each step); dash
 
 ## Engineering highlights
 - Found and fixed a cross-validation leak that let late-year rows train on labels inside the test year — [write-up](docs/MODEL_CARD.md#correction-v121).
-- Decision rules (adopt weather? which baseline wins?) are written down and frozen *before* every experiment runs — [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
+- Fixed a cloud build that froze for 16 minutes (OpenMP thread oversubscription in a small container) — now ~1.5 minutes — [story](docs/DEPLOYMENT.md).
+- Decision rules (adopt weather? which baseline wins?) are written down before each experiment runs, and later corrections are labelled as corrections — [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 - Published numbers come from one canonical CI environment, not whichever machine happened to train the model — [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 - Every forecast carries a staleness flag and every model carries data/code/environment provenance hashes, checked weekly by a scheduled data-quality job — [details](docs/MODEL_CARD.md#operations-v13).
 - 77 automated tests, CI on every push, a Docker container smoke test, a per-IP rate limit and a written rollback procedure — [docs/ROLLBACK.md](docs/ROLLBACK.md).
@@ -116,6 +122,7 @@ reports/  # charts and published results (CI-generated)
 - [Model card](docs/MODEL_CARD.md)
 - [Product requirements](docs/PRD.md)
 - [Experiment plan](docs/EXPERIMENT_PLAN.md)
+- [Deployment](docs/DEPLOYMENT.md)
 - [Rollback guide](docs/ROLLBACK.md)
 - [Changelog](CHANGELOG.md)
 
