@@ -14,13 +14,14 @@ Example: `GET /forecast/colombo`
   "cases_that_week": 584,
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 499.7,
+  "forecast_cases": 495.6,
   "weeks_still_being_reported": 4
 }
 ```
 
-**Results (v1.2.2):** average MAE 2021–2025, cases per area per week (lower is better). From the CI `results` job
-(canonical environment; see `reports/environment.txt`).
+**Results (v1.2.2):** average MAE 2021–2025, cases per area per week (lower is better). Published numbers come
+from one canonical environment (the CI `results` job), chosen to match production. The data is still downloaded
+live, so results can change when the source data changes. See `reports/environment.txt`.
 
 | Weeks ahead | Baseline | Model | Lead over baseline | Features |
 |---|---|---|---|---|
@@ -58,7 +59,7 @@ per health area** so that health teams could act early.
 Goals, users, scope, non-goals and risks are in the [product requirements](docs/PRD.md); what the model is for, how it was tested and where it is weaker are in the [model card](docs/MODEL_CARD.md); decision rules fixed before an experiment runs are in [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 
 ## Run it yourself
-Same steps the CI `results` job runs:
+Core steps (the CI `results` job also runs baselines, evaluate and experiment, and writes reports/environment.txt):
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -110,7 +111,7 @@ Full analysis: [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb)
 ![Seasonal pattern by area](reports/figures/04_seasonality_by_area.png)
 
 ## Baselines
-Every model must beat these simple forecasts. Evaluated with **expanding-window time-series cross-validation**: train on all earlier years, test on one year (2021–2025), so the model never sees the future.
+Every model must beat these simple forecasts. Evaluated with **expanding-window time-series cross-validation**: train on all earlier years, test on one year (2021–2025), so the model never sees the future. Rolling-origin evaluation: each weekly forecast uses that week's observed cases, as it would in real use.
 
 | Baseline | Rule | MAE (avg 2021–2025) |
 |---|---|---|
@@ -195,7 +196,7 @@ Health teams need time to act, so v1.2 forecasts 1, 2 and 4 weeks ahead, one mod
 The decision rules were written in [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md) before any results: use weather (v2) only if
 average MAE is at least 2% lower than without it (v1) AND better in at least 3 of 5 test years.
 
-| Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
+| Weeks ahead | Baseline (current-week persistence) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
 |---|---|---|---|---|---|---|
 | 1 | 11.34 | 10.60 | 10.60 | 0.05% | 2 of 5 | v1 |
 | 2 | 13.03 | 12.25 | 12.07 | 1.47% | 4 of 5 | v1 |
@@ -209,17 +210,19 @@ image (`reports/environment.txt`), with early stopping off so every model uses e
 
 > **Correction (v1.2.1 → v1.2.2):** v1.2.1 found and fixed two cross-validation issues — a leak, then a label-week
 > and rounding assumption — and, on a Mac, that left weather passing the rule at 4 weeks by a narrow margin (3 of
-> 5 years, 2.56% gain), flagged there as fragile. It was: early stopping (sklearn's default above 10,000 rows) let
-> each fold stop anywhere between 57 and 100 trees, which amplified tiny floating-point differences between
-> machines enough to flip that close decision. v1.2.2 turns early stopping off (every model now trains a fixed 100
-> trees) and publishes from CI's canonical Linux environment. There, weather manages only 2 of 5 years at 4 weeks
-> (2.30% gain) — not close to the rule at any horizon. The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never
-> changed.
+> 5 years, 2.56% gain), flagged there as fragile. Our diagnosis: with early stopping on, the number of trees per
+> fold varied from 57 to 100 at 1 week; changing the thread count on a Mac changed nothing. The varying tree count
+> was amplifying tiny floating-point differences between machines enough to flip that close decision. v1.2.2
+> switches to fixed-size training (100 trees, early stopping off) and publishes from CI's canonical Linux
+> environment. There, weather manages only 2 of 5 years at 4 weeks (2.30% gain) — not close to the rule at any
+> horizon. The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never changed. This removes the variable
+> stopping point; small differences between CPU types remain. Whether 100 trees is the best size has not been
+> tested yet.
 
 - The model's lead over the baseline is 6.5% / 6.0% / 10.1% at 1 / 2 / 4 weeks — largest at 4 weeks.
-- Weather does not pass the rule at any horizon. Earlier runs with early stopping on showed a larger 4-week gain
-  (2.56% on a Mac); with deterministic training it is 2.30%, and only 2 of 5 years, not 3. Weather's effect is
-  about the size of the model's run-to-run variation, so with this data it cannot be distinguished from noise.
+- Weather did not meet the pre-registered rule, so it is not used. This experiment (one model per setting, five
+  yearly test folds) does not establish whether the small effect is real. At 4 weeks, with fixed-size training,
+  the gain is 2.30% in 2 of 5 years, not 3 — a very small margin away from the rule, not a large one.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
 ## API
@@ -236,7 +239,7 @@ Then open **http://127.0.0.1:8000/docs** for interactive documentation.
 |---|---|
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
 | `GET /areas` | The 26 area names |
-| `GET /forecast/{area}?weeks_ahead=` | The latest fully reported week and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
+| `GET /forecast/{area}?weeks_ahead=` | The latest fully reported week (under the four-week reporting-delay rule) and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
 
 Example: `GET /forecast/colombo?weeks_ahead=1`
 ```json
@@ -246,7 +249,7 @@ Example: `GET /forecast/colombo?weeks_ahead=1`
   "cases_that_week": 584,
   "weeks_ahead": 1,
   "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 499.7,
+  "forecast_cases": 495.6,
   "weeks_still_being_reported": 4
 }
 ```

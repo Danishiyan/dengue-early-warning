@@ -33,7 +33,7 @@
 | Known issues | Latest 4 weeks are often revised (flagged `is_recent`, not used as targets); one missing week (Puttalam, 9 Feb 2026) is marked unknown and the rows that depend on it are dropped; the source's week start changed at New Year 2026 |
 
 ## Evaluation
-- **Method:** time-series cross-validation. For each test year 2021–2025, train only on earlier years and predict every week of the test year, so the model never sees the future.
+- **Method:** time-series cross-validation. For each test year 2021–2025, train only on earlier years and predict every week of the test year, so the model never sees the future. Rolling-origin evaluation: each weekly forecast uses that week's observed cases, as it would in real use.
 - **Metric:** MAE, the average size of the error in cases per area per week (lower is better).
 - **Baseline:** "same as last week" (next week = this week), the strongest of three naive baselines.
 
@@ -71,9 +71,9 @@ Four weekly weather features per area (Open-Meteo, CC BY 4.0) were tested with t
 Decision: **not adopted at 1 week**; the gain (0.05%, effectively nothing) is well below the 2% bar. The 1-week model stays on the v1 feature set (`model.serve: {1: v1, 2: v1, 4: v1}` in the config).
 
 ## Forecast horizons (v1.2)
-v1.2.0 adds 1-, 2- and 4-week-ahead forecasts. Each horizon is a **separate model** trained directly on that horizon's target (the direct strategy, not recursive one-step forecasts, which would compound errors). Training uses only rows whose target week is fully reported, and the weather rule above is re-run per horizon to choose its feature set. Numbers below are from the CI `results` job (canonical environment, deterministic training, see **Correction (v1.2.2)**):
+v1.2.0 adds 1-, 2- and 4-week-ahead forecasts. Each horizon is a **separate model** trained directly on that horizon's target (the direct strategy, not recursive one-step forecasts, which would compound errors). Training uses only rows whose target week is fully reported (under the four-week reporting-delay rule), and the weather rule above is re-run per horizon to choose its feature set. Numbers below are from the CI `results` job (canonical environment, fixed-size training, see **Correction (v1.2.2)**):
 
-| Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
+| Weeks ahead | Baseline (current-week persistence) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
 |---|---|---|---|---|---|---|
 | 1 | 11.34 | 10.60 | 10.60 | 0.05% | 2 of 5 | v1 |
 | 2 | 13.03 | 12.25 | 12.07 | 1.47% | 4 of 5 | v1 |
@@ -91,16 +91,16 @@ passed there, by a narrow margin (3 of 5 years, 2.56% gain), on the machine that
 (≥ 2% gain **and** ≥ 3 of 5 years) was never changed.
 
 ### Correction (v1.2.2)
-Diagnosis showed the cause: `early_stopping="auto"` (scikit-learn's default once a training fold has more than
-10,000 rows) let each fold stop anywhere between 57 and 100 trees depending on a small, noisy validation split.
-That amplified tiny floating-point differences between machines enough to flip the close 4-week decision; thread
-count (`OMP_NUM_THREADS`, `LOKY_MAX_CPU_COUNT`) was tested directly and has no effect on this hardware. v1.2.2 sets
-`early_stopping: false` and `max_iter: 100` in the config, so every model always trains exactly 100 trees, and adds
-a CI job that publishes from a canonical Linux environment (`reports/environment.txt`). There, weather manages
-only 2 of 5 years at 4 weeks (2.30% gain) — not close to the rule at any horizon, confirming the "fragile" warning
-v1.2.1 gave for that result. All three horizons serve v1. A small difference between CPU types (e.g. an ARM Mac vs
-x86 Linux) remains even with training now deterministic — about 0.07 MAE at 1 and 4 weeks — but it no longer
-changes which feature set passes the rule.
+Our diagnosis: with early stopping on, the number of trees per fold varied from 57 to 100 at 1 week; changing the
+thread count on a Mac changed nothing. `early_stopping="auto"` (scikit-learn's default once a training fold has
+more than 10,000 rows) let each fold stop anywhere in that range depending on a small, noisy validation split,
+which amplified tiny floating-point differences between machines enough to flip the close 4-week decision. v1.2.2
+switches to fixed-size training (`early_stopping: false`, `max_iter: 100`, so every model always trains exactly
+100 trees) and adds a CI job that publishes from a canonical Linux environment (`reports/environment.txt`). There,
+weather manages only 2 of 5 years at 4 weeks (2.30% gain) — not close to the rule at any horizon, confirming the
+"fragile" warning v1.2.1 gave for that result. All three horizons serve v1. This removes the variable stopping
+point; small differences between CPU types remain (about 0.07 MAE at 1 and 4 weeks) but no longer change which
+feature set passes the rule. Whether 100 trees is the best size has not been tested yet.
 
 ## Fairness and risk
 - **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Weather was tested at every horizon but never adopted (see **Weather experiment** and **Forecast horizons** above), so this is not mitigated; users in these areas should rely on the baseline or other signals.
@@ -113,10 +113,10 @@ changes which feature set passes the rule.
   weeks, but only 2 of 5 years, against a 2%-and-3-of-5 bar). Three cross-validation issues (a leak, a rounding
   assumption, then early-stopping variance amplifying a cross-platform floating-point difference) each flipped
   the 4-week decision in turn before landing here — see **Correction (v1.2.1)** and **Correction (v1.2.2)** above.
-- Published numbers come from the CI `results` job (canonical Linux x86 environment, `reports/environment.txt`),
-  with early stopping off so every model uses exactly 100 trees. A small difference remains between CPU types
-  (e.g. an ARM Mac vs x86 Linux), about 0.07 MAE at 1 and 4 weeks — see **Correction (v1.2.2)**. Thread count has
-  no effect.
+- Published numbers come from one canonical environment (the CI `results` job), chosen to match production. The
+  data is still downloaded live, so results can change when the source data changes. Training uses fixed-size
+  training (100 trees, early stopping off). A small difference remains between CPU types (e.g. an ARM Mac vs x86
+  Linux), about 0.07 MAE at 1 and 4 weeks — see **Correction (v1.2.2)**. Thread count has no effect.
 - At 4 weeks most models use all 100 trees, so more trees might help; not tuned yet.
 - Before v1.2.0 the final model also trained on 26 rows (week of 2026-08-10) whose target week was still being reported. Fixed; cross-validation results are unchanged because those rows are from 2026.
 - **Forecast paths may not be smooth.** Each horizon (1, 2, 4 weeks) has its own model trained separately (direct strategy), so the three forecasts for one area do not have to line up. Example (week of 2026-08-10, local run): Kandy 209.4 → 165.3 → 206.5. Read each forecast on its own, not as a trend line.
@@ -138,4 +138,4 @@ changes which feature set passes the rule.
 | v1.1 | Nov 2026 | Weather features tested; not adopted (0.75% lower MAE, below the 2% rule) |
 | v1.2 | Nov 2026 | 1-, 2- and 4-week-ahead forecasts, one model per horizon; weather adopted only at 4 weeks |
 | v1.2.1 | Nov 2026 | Fixed a CV leak and a label-week/rounding issue; weather now passes only at 4 weeks (3 of 5 years, 2.56% gain) on the machine that produced this release, so `model.serve` was `{1: v1, 2: v1, 4: v2}` |
-| v1.2.2 | Nov 2026 | Turned off early stopping (fixed 100 trees) and published from a canonical CI environment; weather fails at every horizon there (2 of 5 years at 4 weeks, best case), so `model.serve` is `{1: v1, 2: v1, 4: v1}` |
+| v1.2.2 | Nov 2026 | Switched to fixed-size training (100 trees, early stopping off) and published from a canonical CI environment; weather fails at every horizon there (2 of 5 years at 4 weeks, best case), so `model.serve` is `{1: v1, 2: v1, 4: v1}` |

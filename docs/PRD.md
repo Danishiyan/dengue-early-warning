@@ -36,7 +36,7 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 | Risk | Effect | Mitigation |
 |---|---|---|
 | Model is worse than the baseline in Colombo and Gampaha, the two biggest areas | Weaker warnings where most cases happen | State it clearly in the model card; v2 adds weather and tries predicting % change |
-| The latest weeks are often revised as reports arrive | Forecasts from incomplete data | Last 4 weeks flagged as `is_recent`; the API forecasts from the latest fully reported week and returns `weeks_still_being_reported` |
+| The latest weeks are often revised as reports arrive | Forecasts from incomplete data | Last 4 weeks flagged as `is_recent`; the API forecasts from the latest fully reported week (under the four-week reporting-delay rule) and returns `weeks_still_being_reported` |
 | Missing or irregular weeks in the source data | Wrong lag values | Missing weeks are added as unknown and their rows dropped (with a warning and a test) |
 | Free cloud tiers (memory limits, sleeping services) | Slow first request or crashes | Small image, `/health` check, document cold starts |
 | Case history alone can't foresee sudden outbreaks | Late warnings for sharp spikes | v2: weather features; communicate uncertainty |
@@ -48,4 +48,4 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 | v1.1.0 | Weather features tested with a rule set in advance; not adopted for 1-week forecasts |
 | v1.2.0 | ✅ Forecasts 1, 2 and 4 weeks ahead, each with and without weather |
 | v1.2.1 | ✅ Fixed two cross-validation issues (a leak, then a label-week/rounding assumption); weather passed the rule at 4 weeks on the machine that produced this release |
-| v1.2.2 | ✅ Turned off early stopping (fixed 100 trees) and published numbers from a canonical CI environment (`reports/environment.txt`); weather fails at every horizon there, so all horizons serve v1 |
+| v1.2.2 | ✅ Switched to fixed-size training (100 trees, early stopping off) and published numbers from a canonical CI environment (`reports/environment.txt`); weather fails at every horizon there, so all horizons serve v1 |
