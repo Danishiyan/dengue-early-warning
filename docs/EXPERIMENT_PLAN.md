@@ -75,3 +75,10 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - Final test: run the chosen variant ONCE on 2021–2025 per horizon. Adopt it at a horizon only if average MAE is at
   least 2% lower than v1 AND lower in at least 3 of 5 years (full precision, strict less-than). Also report
   outbreak-week MAE. Official numbers from the CI results job. If it fails, the served models stay unchanged.
+- Availability: every weather feature for week t uses only days up to the end of week t (end_date). A test will
+  check this for every block in both variants before any results are computed.
+- Data timing: weather arrives a few days after each day; dengue counts need ~4 weeks to be fully reported, so the
+  weather for week t is available when week t's forecast can be made.
+- Limitation: the backtest uses archive (reanalysis) weather, which is revised after first release; real-time
+  values may differ slightly, so live performance could be somewhat worse than the backtest.
+- Production stays on the v1 case-history models unless the final test meets the adoption rule.
