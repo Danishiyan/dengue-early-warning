@@ -43,3 +43,23 @@ def test_target_week_must_be_fully_reported():
     assert row["target_h4_reported"]
     row = out[out["cases"] == 12].iloc[0]  # h=4 target = week 16, still being reported
     assert not row["target_h4_reported"]
+
+
+def test_target_h1_week_is_the_real_next_reporting_date():
+    # 9 regular weeks, then a 9-day gap before the 10th (reporting weeks are not always 7 days).
+    dates = list(pd.date_range("2025-10-01", periods=9, freq="7D"))
+    dates.append(dates[-1] + pd.Timedelta(days=9))
+    dates = pd.DatetimeIndex(dates)
+    df = pd.DataFrame(
+        {
+            "district": "A",
+            "start_date": dates,
+            "cases": np.arange(10, dtype=float),
+            "week_of_year": dates.isocalendar().week.to_numpy().clip(max=52),
+            "is_recent": [False] * 10,
+        }
+    )
+    out = add_features(df)
+    row = out[out["cases"] == 8].iloc[0]
+    assert (dates[9] - dates[8]).days == 9
+    assert row["target_h1_week"] == dates[9]

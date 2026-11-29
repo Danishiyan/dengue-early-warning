@@ -42,14 +42,16 @@ def load_training_data(horizon: int = 1) -> pd.DataFrame:
 
     `target` becomes cases `horizon` weeks later. A row is kept only if that target
     week is fully reported, so no label comes from a week that is still arriving.
-    `target_week` lets the CV folds drop training rows whose label falls inside the
-    test year.
+    `target_week` is the label's actual reporting date, so the CV folds can drop
+    training rows whose label falls inside the test year even when a reporting
+    week is not exactly 7 days.
     """
-    df = pd.read_csv(FEATURES_CSV, parse_dates=["start_date"])
+    target_week = f"target_h{horizon}_week"
+    df = pd.read_csv(FEATURES_CSV, parse_dates=["start_date", target_week])
     target = f"target_h{horizon}"
     df = df[df[f"{target}_reported"] & df[target].notna()].copy()
     df["target"] = df[target]
-    df["target_week"] = df["start_date"] + pd.Timedelta(weeks=horizon)
+    df["target_week"] = df[target_week]
     df["district"] = df["district"].astype("category")
     return df
 
@@ -103,6 +105,6 @@ if __name__ == "__main__":
 
         final_model = make_model().fit(data[features], data["target"])
         path = model_path(h)
-        path.parent.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump(final_model, path)
         logger.info("Saved %s", path.relative_to(PROJECT_ROOT))

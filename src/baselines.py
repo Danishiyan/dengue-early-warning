@@ -47,8 +47,8 @@ def mae(y_true: pd.Series, y_pred: pd.Series) -> float:
 
 if __name__ == "__main__":
     setup_logging()
-    data = pd.read_csv(FEATURES_CSV, parse_dates=["start_date"])
-    data["target_week"] = data["start_date"] + pd.Timedelta(weeks=1)
+    data = pd.read_csv(FEATURES_CSV, parse_dates=["start_date", "target_h1_week"])
+    data["target_week"] = data["target_h1_week"]
     data = add_baselines(data)
     data = data[~data["is_recent"]].dropna(subset=["target", "pred_last_year"])
 
