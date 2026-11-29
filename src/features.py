@@ -135,22 +135,44 @@ def add_weather_features(weekly: pd.DataFrame) -> pd.DataFrame:
     return weekly[["district", "start_date", *WEATHER_FEATURES]]
 
 
-def check_weeks_complete(weekly: pd.DataFrame, raw: pd.DataFrame) -> None:
-    """Raise if any district's weekly weather is missing a reporting week.
+def fill_missing_weeks(weekly: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
+    """Add a NaN row for every raw reporting week missing from a district's weekly weather.
 
     add_weather_blocks shifts by row position, not by date, so a week silently missing from
-    `weekly` would shift every later block in that district onto the wrong weeks instead of
-    failing loudly. Every raw reporting week between a district's first and last weather week
-    must be present.
+    `weekly` would shift every later block in that district onto the wrong weeks. Filling the
+    gap with NaN gets the same treatment as a partial week: min_periods=4 only NaNs the blocks
+    that actually cover the missing week. A gap in the weather source must never break the
+    Docker/Render build, so this logs a warning and fills instead of raising.
     """
     all_weeks = sorted(raw["start_date"].drop_duplicates())
+    filled_rows = []
     for district, group in weekly.groupby("district"):
         present = set(group["start_date"])
         first, last = min(present), max(present)
         missing = sorted(w for w in all_weeks if first <= w <= last and w not in present)
-        if missing:
-            dates = ", ".join(w.date().isoformat() for w in missing)
-            raise ValueError(f"{district}: missing weather week(s) {dates}")
+        if not missing:
+            continue
+        dates = ", ".join(w.date().isoformat() for w in missing)
+        logger.warning("%s: filled %d missing weather week(s): %s", district, len(missing), dates)
+        filled_rows.extend(
+            {
+                "district": district,
+                "start_date": w,
+                "rain": np.nan,
+                "temp": np.nan,
+                "humidity": np.nan,
+            }
+            for w in missing
+        )
+
+    if not filled_rows:
+        return weekly.sort_values(["district", "start_date"]).reset_index(drop=True)
+    filled = pd.DataFrame(filled_rows)
+    return (
+        pd.concat([weekly, filled], ignore_index=True)
+        .sort_values(["district", "start_date"])
+        .reset_index(drop=True)
+    )
 
 
 def add_weather_blocks(weekly: pd.DataFrame) -> pd.DataFrame:
@@ -184,7 +206,7 @@ if __name__ == "__main__":
     daily = pd.read_csv(WEATHER_CSV, parse_dates=["date"])
     weekly = weekly_weather(daily, raw)
     weather = add_weather_features(weekly)
-    check_weeks_complete(weekly, raw)
+    weekly = fill_missing_weeks(weekly, raw)
     weather_blocks = add_weather_blocks(weekly)
     data = data.merge(weather, on=["district", "start_date"], how="left")
     data = data.merge(weather_blocks, on=["district", "start_date"], how="left")

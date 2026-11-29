@@ -1,13 +1,14 @@
 """Tests for the v1.4 variant A weather block features (docs/EXPERIMENT_PLAN.md)."""
 
+import logging
+
 import numpy as np
 import pandas as pd
-import pytest
 
 from src.features import (
     WEATHER_BLOCK_FEATURES,
     add_weather_blocks,
-    check_weeks_complete,
+    fill_missing_weeks,
     weekly_weather,
 )
 
@@ -94,22 +95,38 @@ def test_missing_week_inside_a_block_makes_it_nan():
     assert pd.notna(out["humidity_b2"].iloc[13])
 
 
-def test_missing_week_guard_raises_naming_the_district_and_week():
+def test_fill_missing_weeks_nans_only_the_affected_blocks_and_logs(caplog):
+    weekly = make_weekly(14)
+    raw = make_raw(14)
+
+    missing_idx = 5
+    dropped_date = weekly.loc[missing_idx, "start_date"]
+    broken = weekly.drop(index=missing_idx).reset_index(drop=True)
+
+    with caplog.at_level(logging.WARNING):
+        filled = fill_missing_weeks(broken, raw)
+
+    assert "Colombo" in caplog.text
+    assert str(dropped_date.date()) in caplog.text
+
+    out = add_weather_blocks(filled)
+    # Row 12's block 2 window is indices 5..8: covers the filled (NaN) week -> NaN.
+    assert np.isnan(out["rain_b2"].iloc[12])
+    # Row 13's block 2 window is indices 6..9: doesn't cover it -> the real hand sum, proving
+    # the fill did not shift any later week onto the wrong position.
+    expected_rain_b2 = weekly["rain"].iloc[6:10].sum()
+    assert out["rain_b2"].iloc[13] == expected_rain_b2
+
+
+def test_fill_missing_weeks_leaves_a_complete_frame_unchanged(caplog):
     n_weeks = 10
     raw = make_raw(n_weeks)
     weekly = weekly_weather(make_daily(7 * n_weeks), raw)
 
-    dropped_date = weekly.loc[5, "start_date"]
-    broken = weekly.drop(index=5).reset_index(drop=True)
+    with caplog.at_level(logging.WARNING):
+        result = fill_missing_weeks(weekly, raw)
 
-    with pytest.raises(ValueError, match="Colombo"):
-        check_weeks_complete(broken, raw)
-    with pytest.raises(ValueError, match=str(dropped_date.date())):
-        check_weeks_complete(broken, raw)
-
-
-def test_complete_weekly_weather_passes_the_guard():
-    n_weeks = 10
-    raw = make_raw(n_weeks)
-    weekly = weekly_weather(make_daily(7 * n_weeks), raw)
-    check_weeks_complete(weekly, raw)  # must not raise
+    assert caplog.text == ""
+    pd.testing.assert_frame_equal(
+        result, weekly.sort_values(["district", "start_date"]).reset_index(drop=True)
+    )
