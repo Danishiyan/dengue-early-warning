@@ -32,3 +32,7 @@ Also reported, without changing the decision: MAE per area in 2025 for Colombo, 
 
 ## Release
 Adding an optional `weeks_ahead` parameter (default 1) does not break existing API calls, so under Semantic Versioning this is a minor release, **v1.2.0**. "v1" and "v2" in this document name the **feature sets**, not releases.
+
+## Results (added after the experiment)
+- v1.2.0: weather passed at 4 weeks (4 of 5 years). v1.2.1: after fixing a CV leak, 2 of 5 years → not adopted at any horizon.
+  Model vs baseline: 5.3% / 6.1% / 9.5% lower MAE at 1 / 2 / 4 weeks.

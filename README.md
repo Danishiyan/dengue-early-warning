@@ -18,7 +18,7 @@ flowchart TD
     B -->|features.py| C[("features.csv")]
     C -->|baselines.py| D["Baselines: MAE 11.3"]
     C -->|train.py| E["Gradient boosting: MAE 10.7"]
-    E -->|joblib| F[("model.joblib")]
+    E -->|joblib| F[("model_h1.joblib, model_h2.joblib, model_h4.joblib")]
     F --> G["FastAPI service"]
     G --> H["Docker image"]
     H -->|auto-deploy from main| R["Render (live)"]
@@ -108,22 +108,22 @@ python -m pytest -v       # run unit tests
 | Test year | Baseline (same as last week) | Model |
 |---|---|---|
 | 2021 | 7.1 | **6.8** |
-| 2022 | 12.1 | **10.9** |
-| 2023 | **18.0** | 18.1 |
-| 2024 | 10.7 | **9.5** |
+| 2022 | 12.1 | **11.0** |
+| 2023 | **18.0** | 18.3 |
+| 2024 | 10.7 | **9.4** |
 | 2025 | 8.8 | **8.2** |
-| **Average** | 11.3 | **10.7** (5.6% lower error) |
+| **Average** | 11.3 | **10.7** (5.3% lower error) |
 
-**Per area (2025):** the model beats the baseline in **23 of 26 areas**. It does **not** in Trincomalee (by a small margin) or in the two largest, Colombo and Gampaha, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
+**Per area (2025):** the model beats the baseline in **21 of 26 areas**. It does **not** in Trincomalee, Batticaloa, Hambanthota (tie) or in the two largest, Colombo and Gampaha, where it under-predicts fast-rising outbreaks (details: `reports/error_by_area_2025.csv`).
 
 ![Forecasts for Colombo, Kandy and Jaffna in 2025](reports/figures/07_forecasts_2025.png)
 
 **What I learned:** the first model was ~15% *worse* than the baseline because this week's cases were missing from the features and the training loss (squared error) didn't match the reported metric (MAE). Fixing both made it beat the baseline. A unit test now guards the feature list.
 
-**Limitations:** gains are modest (5.6%); case history alone can't anticipate sudden outbreaks in big areas. Next step (v2): add rainfall and temperature, and try predicting % change for large areas. Retraining on Linux (Docker/CI) gives about 6.0% instead of 5.6%. Data, library versions and `random_state=42` are the same on both, so the most likely cause is small floating-point differences between platforms; results repeat exactly on the same platform.
+**Limitations:** gains are modest (5.3%); case history alone can't anticipate sudden outbreaks in big areas. Next step (v2): add rainfall and temperature, and try predicting % change for large areas. Data, library versions and `random_state=42` are the same across platforms, so results repeat exactly on the same platform; small floating-point differences between platforms can shift the exact gain by a few tenths of a percent.
 
 ```bash
-python -m src.train      # cross-validation + save models/model.joblib
+python -m src.train      # cross-validation + save models/model_h1.joblib, model_h2.joblib, model_h4.joblib
 python -m src.evaluate   # per-area errors + forecast chart for 2025
 ```
 
@@ -149,39 +149,46 @@ Rain creates mosquito breeding sites, so weather should help. I tested it with f
 
 **The rule was fixed before running the test:** use weather only if the average MAE is at least 2% lower than v1 **and** lower in at least 3 of the 5 test years.
 
+Numbers corrected in v1.2.1 (see below).
+
 | Test year | Same as last week | v1 (case history) | v2 (+ weather) |
 |---|---|---|---|
 | 2021 | 7.1 | **6.8** | 6.9 |
-| 2022 | 12.1 | **10.9** | 11.0 |
-| 2023 | 18.0 | 18.1 | **17.7** |
-| 2024 | 10.7 | 9.5 | **9.3** |
+| 2022 | 12.1 | **11.0** | 11.0 |
+| 2023 | 18.0 | 18.3 | **17.8** |
+| 2024 | 10.7 | 9.4 | **9.3** |
 | 2025 | 8.8 | 8.2 | 8.2 |
-| **Average** | 11.3 | 10.7 | **10.6** |
+| **Average** | 11.3 | 10.74 | **10.64** |
 
-**Result: weather did not pass.** It lowered the average error by only 0.75% (10.70 → 10.62) and was better in 2 of 5 years and 8 of 26 areas in 2025, so the live API still uses v1. It did not fix the two biggest areas either: Colombo 36.8 → 35.8 (still worse than the baseline's 35.3) and Gampaha 23.1 → 24.0.
+**Result: weather did not pass.** It lowered the average error by only 0.93% (10.74 → 10.64) and was better in 2 of 5 years, so the live API still uses v1.
 
-**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.7 vs 18.0). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds little. But 2023, the largest outbreak year, was the only year where v1 lost to the baseline, and weather is what turned it into a win (17.8 vs 18.0). Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
 
 ```bash
-python -m src.experiment   # v1 and v2 with the same CV -> MLflow runs + reports/v1_vs_v2.csv
+python -m src.experiment   # v1 vs v2 for every horizon, same CV -> MLflow runs + reports/horizons_summary.csv, horizons_by_year.csv
 ```
 
-## Early warning: 1, 2 and 4 weeks ahead (v1.2.0)
-Health teams need time to act, so v1.2.0 forecasts 1, 2 and 4 weeks ahead, one model per horizon.
+## Early warning: 1, 2 and 4 weeks ahead (v1.2)
+Health teams need time to act, so v1.2 forecasts 1, 2 and 4 weeks ahead, one model per horizon.
 The decision rules were written in [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md) before any results: use weather (v2) only if
 average MAE is at least 2% lower than without it (v1) AND better in at least 3 of 5 test years.
 
 | Weeks ahead | Baseline (last week) | v1 (case history) | v2 (+ weather) | Weather gain | Years better | Served |
 |---|---|---|---|---|---|---|
-| 1 | 11.34 | 10.70 | 10.62 | 0.75% | 2 of 5 | v1 |
-| 2 | 13.02 | 12.20 | 12.10 | 0.82% | 2 of 5 | v1 |
-| 4 | 17.06 | 15.40 | 15.02 | 2.47% | 4 of 5 | **v2** |
+| 1 | 11.34 | 10.74 | 10.64 | 0.93% | 2 of 5 | v1 |
+| 2 | 13.02 | 12.22 | 12.06 | 1.31% | 2 of 5 | v1 |
+| 4 | 17.06 | 15.44 | 15.04 | 2.59% | 2 of 5 | v1 |
 
 ![MAE by forecast horizon](reports/figures/11_mae_by_horizon.png)
 
-- Errors grow with the horizon, as expected, but the model's lead over the baseline grows too: 5.6% → 6.3% → 12.0%.
-- Weather only passed the rule at 4 weeks, and only just (2.47% vs the 2% bar). That fits the biology: rain affects
-  mosquito breeding weeks before cases are reported.
+> **Correction (v1.2.1):** v1.2.0 reported that weather passed at 4 weeks. A leak in the cross-validation let the last
+> 1–4 weeks of each training year learn from labels inside the test year. After removing those rows, weather passes
+> in 2 of 5 years instead of 4, so the 4-week forecast now uses v1. The rule was not changed.
+
+- The model's lead over the baseline grows with the horizon: 5.3% → 6.1% → 9.5%.
+- Weather does not pass the rule at any horizon. At 4 weeks it lowers the average error by 2.59%, but only because
+  of two outbreak years (2023: 27.3 → 26.2, 2024: 12.2 → 11.0); it ties in 2021–2022 and is worse in 2025.
+  It helps in high-transmission years, not consistently, so it is not used.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
 ## API

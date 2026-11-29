@@ -15,7 +15,7 @@ from src.log import setup_logging
 logger = logging.getLogger(__name__)
 
 CONFIG = load_config()
-MODEL_PATH = CONFIG["paths"]["model"]
+MODELS_DIR = CONFIG["paths"]["models_dir"]
 # v1 = case history only; v2 = v1 + weather. Compared with the same CV in src.experiment.
 FEATURE_SETS = {
     "v1": [
@@ -34,7 +34,7 @@ FEATURES = FEATURE_SETS[SERVE[1]]  # 1-week set (used by evaluate.py and the CV 
 
 def model_path(horizon: int) -> Path:
     """One saved model per forecast horizon."""
-    return MODEL_PATH.parent / f"model_h{horizon}.joblib"
+    return MODELS_DIR / f"model_h{horizon}.joblib"
 
 
 def load_training_data(horizon: int = 1) -> pd.DataFrame:
