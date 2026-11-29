@@ -15,7 +15,7 @@ from src.baselines import mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
 from src.features import HORIZONS
 from src.log import setup_logging
-from src.train import FEATURE_SETS, cross_validate, load_training_data
+from src.train import FEATURE_SETS, SERVE, cross_validate, load_training_data, make_model
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,48 @@ def baseline_mae_by_year(data: pd.DataFrame, horizon: int) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("test_year")
 
 
+def macro_mae(test: pd.DataFrame, pred_col: str) -> float:
+    """MAE averaged over areas: each of the 26 areas counts once, regardless of row count."""
+    errors = (test["target"] - test[pred_col]).abs()
+    per_area = errors.groupby(test["district"], observed=True).mean()
+    return float(per_area.mean())
+
+
+def outbreak_threshold(train: pd.DataFrame) -> pd.Series:
+    """Per-area 90th percentile of the target, using training rows only."""
+    return train.groupby("district", observed=True)["target"].quantile(0.9)
+
+
+def extra_metrics_by_year(data: pd.DataFrame, features: list[str], horizon: int) -> pd.DataFrame:
+    """Macro-MAE and outbreak-week MAE for the served model and persistence, per test year.
+
+    An outbreak week is a test row whose target is above that area's 90th percentile target
+    in the fold's training rows, so the threshold never sees test-year data.
+    """
+    rows = []
+    for year, train, test in time_series_folds(data):
+        model = make_model().fit(train[features], train["target"])
+        test = test.copy()
+        test["_pred"] = model.predict(test[features])
+
+        threshold = outbreak_threshold(train)
+        outbreak = test["target"] > test["district"].map(threshold)
+        outbreak_test = test[outbreak]
+
+        rows.append(
+            {
+                "test_year": year,
+                "horizon": horizon,
+                "macro_model": macro_mae(test, "_pred"),
+                "macro_persistence": macro_mae(test, "cases"),
+                "outbreak_weeks": int(outbreak.sum()),
+                "outbreak_mae_model": mae(outbreak_test["target"], outbreak_test["_pred"]),
+                "outbreak_mae_persistence": mae(outbreak_test["target"], outbreak_test["cases"]),
+            }
+        )
+    return pd.DataFrame(rows).set_index("test_year")
+
+
 def pick_best_baseline(means: pd.Series) -> tuple[str, float]:
     """The naive baseline (persistence, rolling_level or seasonal_naive) with the lowest MAE."""
     candidates = means[["persistence", "rolling_level", "seasonal_naive"]]
@@ -143,7 +185,7 @@ if __name__ == "__main__":
         "tracking_uri": f"sqlite:///{MLRUNS_DIR / 'mlflow.db'}",
         "artifact_dir": MLRUNS_DIR / "artifacts",
     }
-    by_year, summary = [], []
+    by_year, extra_by_year, summary = [], [], []
     for h in HORIZONS:
         data = load_training_data(h)
         v1 = cross_validate(data, FEATURE_SETS["v1"])
@@ -168,6 +210,14 @@ if __name__ == "__main__":
         served_mae = means[chosen]
         best_baseline, best_baseline_mae = pick_best_baseline(means)
         lead_vs_best_pct = (1 - served_mae / best_baseline_mae) * 100
+
+        extra = extra_metrics_by_year(data, FEATURE_SETS[SERVE[h]], h)
+        extra_by_year.append(extra.assign(horizon=h))
+        extra_means = extra.mean()
+        outbreak_lead_pct = (
+            1 - extra_means["outbreak_mae_model"] / extra_means["outbreak_mae_persistence"]
+        ) * 100
+
         summary.append(
             {
                 "horizon": h,
@@ -186,11 +236,17 @@ if __name__ == "__main__":
                 "best_baseline_mae": best_baseline_mae,
                 "lead_vs_best_pct": lead_vs_best_pct,
                 "beats_best_baseline": bool(served_mae < best_baseline_mae),
+                "macro_model": extra_means["macro_model"],
+                "macro_persistence": extra_means["macro_persistence"],
+                "outbreak_mae_model": extra_means["outbreak_mae_model"],
+                "outbreak_mae_persistence": extra_means["outbreak_mae_persistence"],
+                "outbreak_lead_pct": outbreak_lead_pct,
             }
         )
 
     reports = PROJECT_ROOT / "reports"
     pd.concat(by_year).round(2).to_csv(reports / "horizons_by_year.csv")
+    pd.concat(extra_by_year).round(2).to_csv(reports / "horizons_extra_by_year.csv")
     summary = pd.DataFrame(summary)
     summary.to_csv(reports / "horizons_summary.csv", index=False)
     plot_horizons(summary, reports / "figures" / "11_mae_by_horizon.png")
