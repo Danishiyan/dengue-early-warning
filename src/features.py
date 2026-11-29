@@ -103,8 +103,9 @@ def weekly_weather(daily: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
     Uses every reporting week in the raw data (including 2009), so the first
     weeks of 2010 still have earlier weeks for their weather features.
     Rain is summed over the week; temperature and humidity are averaged.
-    A week with fewer than 7 days of weather is set to NaN, because a partial
-    week would understate its rain.
+    Each variable is set to NaN unless IT has 7 non-null daily values that week -- counted
+    per variable, not by the number of daily rows present, so one variable's missing or null
+    day never silently leaves the other two variables looking complete.
     """
     weeks = raw[["start_date", "end_date"]].drop_duplicates("start_date").sort_values("start_date")
     tagged = pd.merge_asof(daily.sort_values("date"), weeks, left_on="date", right_on="start_date")
@@ -115,12 +116,16 @@ def weekly_weather(daily: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
             rain=("precipitation_sum", "sum"),
             temp=("temperature_2m_mean", "mean"),
             humidity=("relative_humidity_2m_mean", "mean"),
-            days=("date", "size"),
+            rain_days=("precipitation_sum", "count"),
+            temp_days=("temperature_2m_mean", "count"),
+            humidity_days=("relative_humidity_2m_mean", "count"),
         )
         .reset_index()
     )
-    weekly.loc[weekly["days"] < 7, ["rain", "temp", "humidity"]] = np.nan
-    return weekly.drop(columns="days")
+    weekly.loc[weekly["rain_days"] < 7, "rain"] = np.nan
+    weekly.loc[weekly["temp_days"] < 7, "temp"] = np.nan
+    weekly.loc[weekly["humidity_days"] < 7, "humidity"] = np.nan
+    return weekly.drop(columns=["rain_days", "temp_days", "humidity_days"])
 
 
 def add_weather_features(weekly: pd.DataFrame) -> pd.DataFrame:
