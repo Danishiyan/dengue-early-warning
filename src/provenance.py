@@ -43,6 +43,21 @@ def code_commit() -> str:
         return "unknown"
 
 
+def code_dirty() -> bool:
+    """Whether the working tree has uncommitted changes (False if git is unavailable)."""
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return bool(out.stdout.strip())
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
 def build_provenance() -> dict:
     paths = CONFIG["paths"]
     dengue = pd.read_csv(paths["raw_csv"], usecols=["start_date"], parse_dates=["start_date"])
@@ -50,6 +65,7 @@ def build_provenance() -> dict:
     return {
         "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "code_commit": code_commit(),
+        "code_dirty": code_dirty(),
         "data": {
             "dengue_rda_sha256": sha256(paths["raw_rda"]),
             "weather_csv_sha256": sha256(paths["weather_daily"]),

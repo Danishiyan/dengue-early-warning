@@ -45,3 +45,11 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
   horizons) — nowhere near the rule. Weather is not adopted at any horizon; the hypothesis (weather adds more
   value at longer horizons) is not supported.
   Model vs baseline (canonical CI numbers): 6.5% / 6.0% / 10.1% lower MAE at 1 / 2 / 4 weeks.
+
+## v1.3: horizon-aligned baselines (written before results)
+- Baselines for a target h weeks ahead: current-week persistence (cases at t), rolling level (mean of cases t−3..t),
+  seasonal naive (cases at t+h−52, same area).
+- The headline compares the model with the strongest (lowest average MAE) baseline per horizon.
+- If the served model does not beat it on average MAE at a horizon, this is reported as beats_best_baseline = false
+  in reports/horizons_summary.csv and stated in the README. The model is not changed to win.
+- Official numbers come from the CI results job.
