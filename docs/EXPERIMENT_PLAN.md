@@ -94,3 +94,14 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - each year weighted equally (average within a year first, then across years); training rows use leave-one-year-out
 - an earlier draft used ISO weeks, which differ from the source week in ~96% of rows (reporting weeks start on Saturday); its validation run (CI 46282634544) was discarded. The decision to discard it was made before its numbers were seen.
 - the 2016-2020 mean is dominated by the 2017 epidemic year; the rule is not changed, and per-year numbers will be reported.
+
+### Final test record (29 Nov 2026)
+- Ran once in normal CI run 46284769469 on commit 34da05b, before a review pointed out that normal CI would rerun
+  it; it was then removed from normal CI. A local run on the developer's Mac happened in the same task; its
+  numbers were not used (non-canonical environment). No rerun after the results.
+- Results: 1 week B 1.035% gain, 4/5 years -> fail; 2 weeks A 1.948%, 4/5 -> fail (not rounded); 4 weeks A
+  2.283%, 4/5 -> PASS. Outbreak-week MAE at 4 weeks: 44.03 -> 39.71 (report only).
+- Decision per the pre-registered rule: v1.4.0 serves v3a at 4 weeks; 1 and 2 weeks stay v1.
+- Caveats: 2.28% is close to the 2% bar; one run, one dataset; 2021-2025 was used in earlier evaluations and the
+  v1.4 idea came from them, so this is a one-time test of the v1.4 variants, not an independent test; backtest
+  uses reanalysis weather.
