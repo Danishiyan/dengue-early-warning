@@ -53,3 +53,9 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - If the served model does not beat it on average MAE at a horizon, this is reported as beats_best_baseline = false
   in reports/horizons_summary.csv and stated in the README. The model is not changed to win.
 - Official numbers come from the CI results job.
+
+## v1.3: macro-MAE and outbreak-week MAE (written before results)
+- Macro-MAE: average of per-area MAE (each of the 26 areas counts once), per test year, then averaged over years.
+- Outbreak week: an area-week whose target is above that area's 90th percentile of weekly cases in the fold's
+  TRAINING years (training data only). Outbreak-week MAE = MAE on those test weeks only.
+- Both reported for the served model and current-week persistence at every horizon. Reported, not used to choose models.
