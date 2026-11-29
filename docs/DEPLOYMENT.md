@@ -21,3 +21,9 @@ raw data to a temp folder, validates it (columns, dates, non-negative integer ca
 reporting gap over 9 days) and fails CI if anything is wrong; if the newest week is older than
 `freshness.max_data_age_weeks`, it opens or updates a "Data source is late" GitHub issue instead. Scheduled workflows
 only run from the default branch, so this runs every Monday from main.
+
+## Docker image
+- Base image `python:3.12-slim`, runtime packages only (`requirements.txt`), runs as a non-root user.
+- Image size: ~865 MB (mostly pandas, scikit-learn, scipy and matplotlib).
+- Rebuilding the image re-downloads the data and retrains the model, which makes it the way to refresh forecasts.
+- CPU threads are limited to 1 (`OMP_NUM_THREADS`, `LOKY_MAX_CPU_COUNT`) so training doesn't stall on small cloud CPUs (see **Deployment**).

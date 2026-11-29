@@ -86,6 +86,13 @@ curl http://localhost:8000/forecast/colombo
 ```
 
 ### API example
+| Endpoint | Returns |
+|---|---|
+| `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
+| `GET /ready` | Every model and the data load successfully, plus provenance (see the [model card](docs/MODEL_CARD.md#operations-v13)); 503 if not |
+| `GET /areas` | The 26 area names |
+| `GET /forecast/{area}?weeks_ahead=` | The latest fully reported week (under the four-week reporting-delay rule) and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
+
 `GET /forecast/colombo?weeks_ahead=1`
 ```json
 {
@@ -120,6 +127,7 @@ reports/  # charts and published results (CI-generated)
 ## Docs
 - [Experiments and results history](docs/EXPERIMENTS.md)
 - [Model card](docs/MODEL_CARD.md)
+- [Data](docs/DATA.md)
 - [Product requirements](docs/PRD.md)
 - [Experiment plan](docs/EXPERIMENT_PLAN.md)
 - [Deployment](docs/DEPLOYMENT.md)
