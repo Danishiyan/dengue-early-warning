@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- GET /forecasts batch endpoint (all areas in one call) and a home page at /.
 
 ## [1.3.0] - 2026-11-29
 ### Added
