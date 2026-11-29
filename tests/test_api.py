@@ -161,3 +161,43 @@ def test_the_next_minute_resets_the_count(monkeypatch):
 
     monkeypatch.setattr("src.api.now", lambda: time.time() + 60)
     assert client.get("/areas").status_code == 200
+
+
+@pytest.mark.parametrize("weeks_ahead", [1, 2, 4])
+def test_forecasts_returns_26_areas_matching_forecast_exactly(weeks_ahead):
+    batch = client.get(f"/forecasts?weeks_ahead={weeks_ahead}").json()
+    assert len(batch["areas"]) == 26
+    assert sorted(a["district"] for a in batch["areas"]) == [a["district"] for a in batch["areas"]]
+
+    for area in batch["areas"]:
+        single = client.get(f"/forecast/{area['district']}?weeks_ahead={weeks_ahead}").json()
+        assert area["forecast_cases"] == single["forecast_cases"]
+        assert area["cases_that_week"] == single["cases_that_week"]
+        assert batch["based_on_week"] == single["based_on_week"]
+        assert batch["model_version"] == single["model_version"]
+
+
+def test_forecasts_unsupported_horizon_returns_422():
+    assert client.get("/forecasts?weeks_ahead=3").status_code == 422
+
+
+def test_home_page_returns_html_with_the_title():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "Dengue forecast map" in response.text
+
+
+def test_static_index_html_is_served():
+    assert client.get("/static/index.html").status_code == 200
+
+
+def test_home_page_is_never_rate_limited():
+    for _ in range(70):
+        assert client.get("/").status_code == 200
+
+
+def test_forecasts_is_still_rate_limited():
+    for _ in range(RATE_LIMIT):
+        client.get("/forecasts")
+    assert client.get("/forecasts").status_code == 429
