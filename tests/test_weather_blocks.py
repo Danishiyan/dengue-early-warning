@@ -2,8 +2,14 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
-from src.features import WEATHER_BLOCK_FEATURES, add_weather_blocks, weekly_weather
+from src.features import (
+    WEATHER_BLOCK_FEATURES,
+    add_weather_blocks,
+    check_weeks_complete,
+    weekly_weather,
+)
 
 
 def make_raw(n_weeks: int) -> pd.DataFrame:
@@ -86,3 +92,24 @@ def test_missing_week_inside_a_block_makes_it_nan():
     assert pd.notna(out["rain_b2"].iloc[13])
     assert pd.notna(out["temp_b2"].iloc[13])
     assert pd.notna(out["humidity_b2"].iloc[13])
+
+
+def test_missing_week_guard_raises_naming_the_district_and_week():
+    n_weeks = 10
+    raw = make_raw(n_weeks)
+    weekly = weekly_weather(make_daily(7 * n_weeks), raw)
+
+    dropped_date = weekly.loc[5, "start_date"]
+    broken = weekly.drop(index=5).reset_index(drop=True)
+
+    with pytest.raises(ValueError, match="Colombo"):
+        check_weeks_complete(broken, raw)
+    with pytest.raises(ValueError, match=str(dropped_date.date())):
+        check_weeks_complete(broken, raw)
+
+
+def test_complete_weekly_weather_passes_the_guard():
+    n_weeks = 10
+    raw = make_raw(n_weeks)
+    weekly = weekly_weather(make_daily(7 * n_weeks), raw)
+    check_weeks_complete(weekly, raw)  # must not raise
