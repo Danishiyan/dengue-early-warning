@@ -94,8 +94,15 @@ Weather only passes the pre-registered rule at 4 weeks, consistent with rain aff
 ## Limitations and next steps
 - Weather adds little to one-week-ahead forecasts (v1.1 experiment above); it only passes the rule at 4 weeks (v1.2).
 - Before v1.2.0 the final model also trained on 26 rows (week of 2026-08-10) whose target week was still being reported. Fixed; cross-validation results are unchanged because those rows are from 2026.
+- **Forecast paths may not be smooth.** Each horizon (1, 2, 4 weeks) has its own model trained separately (direct strategy), so the three forecasts for one area do not have to line up. Example (week of 2026-08-10, local run): Kandy 209.4 → 165.3 → 206.5. Read each forecast on its own, not as a trend line.
+- **Point forecasts only.** The API returns one number without an uncertainty range. Typical error grows with the horizon (average MAE 10.7 at 1 week, 12.2 at 2 weeks, 15.0 at 4 weeks).
+- **Retrained at every build.** The Docker build downloads the latest data and retrains, so forecasts can shift slightly between deployments (seen: up to about 2.4% for the 4-week Colombo forecast, likely from platform differences and updated weather data).
 - Try predicting the % change for large areas, where absolute errors are biggest.
 - Compare every new version against v1 in MLflow (runs tagged `version = v1` / `v2`).
+
+## Future work
+- Prediction intervals with quantile loss (e.g. 10th–90th percentile).
+- Versioned data snapshots and a stored model artefact instead of retraining at build time.
 
 ## Versioning
 | Version | Date | Change |
