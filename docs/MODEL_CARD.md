@@ -81,7 +81,8 @@ v1.2.0 adds 1-, 2- and 4-week-ahead forecasts. Each horizon is a **separate mode
 | 4 | 17.07 | 15.44 | 15.05 | 2.56% | 3 of 5 | **v2** |
 
 Weather passes the pre-registered rule only at 4 weeks, and narrowly: 2.56% gain against the 2% bar, 3 of 5 years
-(2022, 2023, 2024) against the 3-of-5 bar. See **Correction (v1.2.1)** below for how this result was reached.
+(2022, 2023, 2024) against the 3-of-5 bar. The 2022 win is 0.05 cases (within noise), so the 4-week result is
+fragile. See **Correction (v1.2.1)** below for how this result was reached.
 
 ### Correction (v1.2.1)
 Two issues were found in the first cross-validation. (1) A leak let the last 1–4 weeks of each training year train

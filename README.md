@@ -27,7 +27,7 @@ Example: `GET /forecast/colombo`
 | 2 | 13.03 | 12.23 | 6.1% | case history |
 | 4 | 17.07 | 15.05 | 11.9% | case history + weather |
 
-> Project 2 of my AI/ML portfolio · v1 deployed on Render · Azure deployment planned.
+> Project 2 of my AI/ML portfolio · v1.2 deployed on Render · Azure deployment planned.
 
 ![Live demo: calling the forecast API on Render](reports/figures/10_live_demo.gif)
 
@@ -37,8 +37,8 @@ Example: `GET /forecast/colombo`
 flowchart TD
     A["MoH weekly data (.rda)"] -->|download_data.py| B[("dengue_weekly.csv")]
     B -->|features.py| C[("features.csv")]
-    C -->|baselines.py| D["Baselines: MAE 11.3"]
-    C -->|train.py| E["Gradient boosting: MAE 10.7"]
+    C -->|baselines.py| D["Baselines: MAE 11.34"]
+    C -->|train.py| E["Gradient boosting: MAE 10.75"]
     E -->|joblib| F[("model_h1.joblib, model_h2.joblib, model_h4.joblib")]
     F --> G["FastAPI service"]
     G --> H["Docker image"]
@@ -214,9 +214,10 @@ years at both 1 and 4 weeks instead — `reports/horizons_summary.csv` keeps bot
 
 - The model's lead over the baseline grows with the horizon: 5.2% → 6.1% → 11.9%.
 - Weather passes the rule only at 4 weeks, and narrowly: 2.56% gain against the 2% bar, 3 of 5 years against the
-  3-of-5 bar. The wins are 2022 (a small edge), 2023 (27.31 → 26.18, the largest outbreak year) and 2024
-  (12.21 → 11.03); it loses in 2021 and 2025. It helps most in high-transmission years, consistent with rain
-  affecting mosquito breeding weeks before cases are reported.
+  3-of-5 bar. The wins are 2022 (15.21 → 15.16, only 0.05 cases — within noise), 2023 (27.31 → 26.18, the largest
+  outbreak year) and 2024 (12.21 → 11.03); it loses in 2021 and 2025. It helps most in high-transmission years,
+  consistent with rain affecting mosquito breeding weeks before cases are reported. So the 4-week result is
+  fragile; the next step is a confidence interval for the gain.
 - Try it: `/forecast/Colombo?weeks_ahead=4` (allowed values 1, 2, 4; anything else returns 422).
 
 ## API
