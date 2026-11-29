@@ -95,6 +95,24 @@ class Forecast(BaseModel):
     model_version: str
 
 
+class AreaForecast(BaseModel):
+    district: str
+    cases_that_week: int
+    forecast_cases: float
+
+
+class ForecastsResponse(BaseModel):
+    weeks_ahead: int
+    based_on_week: str
+    forecast_week_starting: str
+    data_last_week: str
+    data_age_weeks: int
+    stale: bool
+    warning: str | None
+    model_version: str
+    areas: list[AreaForecast]
+
+
 @lru_cache
 def load_model(horizon: int):
     return joblib.load(model_path(horizon))
@@ -208,6 +226,40 @@ def forecast(
         weeks_still_being_reported=RECENT_WEEKS,
         **freshness(target_week),
         model_version=f"{APP_VERSION} ({SERVE[weeks_ahead]} features)",
+    )
+
+
+@app.get("/forecasts", response_model=ForecastsResponse)
+def forecasts(
+    weeks_ahead: int = Query(1, description="How many weeks ahead to forecast: 1, 2 or 4"),
+) -> ForecastsResponse:
+    """All 26 areas in one call, sorted by name. Calls forecast() per area, so the numbers
+    are identical to /forecast/{area} for the same horizon (same model, features, clipping,
+    freshness logic)."""
+    if weeks_ahead not in SERVE:
+        raise HTTPException(status_code=422, detail=f"weeks_ahead must be one of {sorted(SERVE)}")
+
+    districts = sorted(load_latest_rows()["district"].astype(str))
+    per_area = [forecast(district, weeks_ahead) for district in districts]
+    first = per_area[0]
+
+    return ForecastsResponse(
+        weeks_ahead=first.weeks_ahead,
+        based_on_week=first.based_on_week,
+        forecast_week_starting=first.forecast_week_starting,
+        data_last_week=first.data_last_week,
+        data_age_weeks=first.data_age_weeks,
+        stale=first.stale,
+        warning=first.warning,
+        model_version=first.model_version,
+        areas=[
+            AreaForecast(
+                district=f.district,
+                cases_that_week=f.cases_that_week,
+                forecast_cases=f.forecast_cases,
+            )
+            for f in per_area
+        ],
     )
 
 
