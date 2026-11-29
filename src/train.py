@@ -57,11 +57,17 @@ def load_training_data(horizon: int = 1) -> pd.DataFrame:
 
 
 def make_model() -> HistGradientBoostingRegressor:
-    """Gradient boosting that optimises absolute error (the metric we report)."""
+    """Gradient boosting that optimises absolute error (the metric we report).
+
+    Early stopping off: a fixed number of trees keeps results from depending on which
+    random validation split happened to end training.
+    """
     return HistGradientBoostingRegressor(
         loss=CONFIG["model"]["loss"],
         categorical_features="from_dtype",
         random_state=CONFIG["model"]["random_state"],
+        early_stopping=CONFIG["model"]["early_stopping"],
+        max_iter=CONFIG["model"]["max_iter"],
     )
 
 

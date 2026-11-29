@@ -26,6 +26,8 @@ evaluation:
 model:
   loss: absolute_error   # same as the metric we report (MAE)
   random_state: 42       # makes training repeatable
+  early_stopping: false   # fixed number of trees: results don't depend on where a validation split stops training
+  max_iter: 100           # sklearn default; now always used in full
   serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv); v1.2.2: canonical CI run says weather passes no horizon
     1: v1
     2: v1

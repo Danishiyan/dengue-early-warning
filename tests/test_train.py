@@ -1,7 +1,7 @@
 """Guard the lessons learned while building the model."""
 
 from src.features import WEATHER_FEATURES
-from src.train import FEATURE_SETS, FEATURES, load_training_data
+from src.train import FEATURE_SETS, FEATURES, load_training_data, make_model
 
 
 def test_model_sees_current_week():
@@ -32,3 +32,9 @@ def test_training_targets_are_fully_reported():
         df = load_training_data(h)
         assert df[f"target_h{h}_reported"].all()
         assert (df["target"] == df[f"target_h{h}"]).all()
+
+
+def test_model_uses_a_fixed_number_of_trees():
+    model = make_model()
+    assert model.early_stopping is False
+    assert model.max_iter == 100
