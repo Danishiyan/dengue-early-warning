@@ -6,6 +6,22 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-11-29
+### Added
+- CI `results` job: published numbers now come from a canonical Linux environment, same thread settings as the
+  production image (`reports/environment.txt`).
+### Fixed
+- API forecast dates use the actual label week (`target_h{h}_week`) instead of assuming every reporting week is
+  exactly 7 days; falls back to +7×h only when that label doesn't exist yet.
+- README setup order now matches the CI `results` job exactly.
+### Changed
+- Published results replaced by the CI numbers, which differ from the Mac-local numbers in v1.2.1 enough to change
+  a decision: weather no longer passes the rule at any horizon (largest gain 0.79% at 4 weeks, 1 of 5 years,
+  against a 2%/3-of-5 bar). `model.serve` is now `{1: v1, 2: v1, 4: v1}`.
+- Model vs baseline: 5.8% / 7.0% / 10.4% lower MAE at 1 / 2 / 4 weeks. 2023 (the largest outbreak year) now shows
+  the model ahead of the baseline too (18.04 → 17.78), by a smaller margin than the other years. Area win count
+  unchanged at 21 of 26 in 2025.
+
 ## [1.2.1] - 2026-11-29
 ### Fixed
 - Cross-validation leak: the last 1–4 weeks of each training year (26 rows × horizon per fold) had labels inside the
