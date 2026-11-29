@@ -1,6 +1,7 @@
 """Web API that serves dengue forecasts 1, 2 or 4 weeks ahead."""
 
 import logging
+from datetime import date
 from functools import lru_cache
 
 import joblib
@@ -8,10 +9,14 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
+from src.config import load_config
 from src.features import FEATURES_CSV, HORIZONS, RECENT_WEEKS
 from src.train import FEATURE_SETS, SERVE, model_path
 
 logger = logging.getLogger(__name__)
+
+FRESHNESS = load_config()["freshness"]
+APP_VERSION = "1.3.0"
 
 app = FastAPI(
     title="Sri Lanka Dengue Early Warning",
@@ -19,7 +24,7 @@ app = FastAPI(
         "Forecasts dengue cases for 26 Sri Lankan health areas, 1, 2 or 4 weeks after "
         "the latest fully reported week."
     ),
-    version="1.2.2",
+    version=APP_VERSION,
 )
 
 
@@ -31,6 +36,11 @@ class Forecast(BaseModel):
     forecast_week_starting: str
     forecast_cases: float
     weeks_still_being_reported: int
+    data_last_week: str
+    data_age_weeks: int
+    stale: bool
+    warning: str | None
+    model_version: str
 
 
 @lru_cache
@@ -59,6 +69,43 @@ def forecast_week(row: pd.Series, horizon: int) -> pd.Timestamp:
     if pd.notna(label_week):
         return label_week
     return row["start_date"] + pd.Timedelta(weeks=horizon)
+
+
+def current_date() -> date:
+    """Today's date. A function, so tests can pretend it is any day."""
+    return date.today()
+
+
+@lru_cache
+def data_last_week() -> pd.Timestamp:
+    """Newest reporting week in the data, including weeks still being reported."""
+    weeks = pd.read_csv(FEATURES_CSV, usecols=["start_date"], parse_dates=["start_date"])
+    return weeks["start_date"].max()
+
+
+def data_age_weeks() -> int:
+    """Whole weeks between the newest data week and today."""
+    return (pd.Timestamp(current_date()) - data_last_week()).days // 7
+
+
+def freshness(target_week: pd.Timestamp) -> dict:
+    """Is this forecast still useful? Stale if its week has already ended or the data is too old."""
+    today = pd.Timestamp(current_date())
+    age = data_age_weeks()
+    week_passed = target_week + pd.Timedelta(days=7) <= today
+    stale = week_passed or age > FRESHNESS["max_data_age_weeks"]
+    warning = None
+    if stale:
+        warning = (
+            f"Stale forecast: the newest data is from {data_last_week().date()} ({age} weeks old)"
+        )
+        warning += "; the forecast week has already passed." if week_passed else "."
+    return {
+        "data_last_week": data_last_week().date().isoformat(),
+        "data_age_weeks": age,
+        "stale": stale,
+        "warning": warning,
+    }
 
 
 @app.get("/health")
@@ -97,4 +144,27 @@ def forecast(
         forecast_week_starting=target_week.date().isoformat(),
         forecast_cases=round(max(prediction, 0.0), 1),
         weeks_still_being_reported=RECENT_WEEKS,
+        **freshness(target_week),
+        model_version=f"{APP_VERSION} ({SERVE[weeks_ahead]} features)",
     )
+
+
+@app.get("/ready")
+def ready() -> dict:
+    """Readiness: every served model and the data load. /health only says the process is up."""
+    try:
+        for horizon in SERVE:
+            load_model(horizon)
+        rows = load_latest_rows()
+    except Exception as err:
+        logger.exception("Not ready: a model or the data could not be loaded")
+        raise HTTPException(status_code=503, detail="Models or data not available") from err
+    age = data_age_weeks()
+    return {
+        "status": "ready",
+        "horizons": sorted(SERVE),
+        "areas": len(rows),
+        "data_last_week": data_last_week().date().isoformat(),
+        "data_age_weeks": age,
+        "fresh": age <= FRESHNESS["max_data_age_weeks"],
+    }
