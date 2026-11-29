@@ -1,4 +1,4 @@
 horizon,baseline,v1,v2,weather_gain_pct,v2_years_better,chosen,beats_baseline
-1,11.34,10.7,10.62,0.75,2,v1,True
-2,13.02,12.2,12.1,0.82,2,v1,True
-4,17.06,15.4,15.02,2.47,4,v2,True
+1,11.34,10.74,10.64,0.93,2,v1,True
+2,13.02,12.22,12.06,1.31,2,v1,True
+4,17.06,15.44,15.04,2.59,2,v1,True
