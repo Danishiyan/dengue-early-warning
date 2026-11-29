@@ -1,7 +1,7 @@
 import mlflow
 import pandas as pd
 
-from src.experiment import EXPERIMENT, log_results, weather_wins
+from src.experiment import EXPERIMENT, log_results, pick_best_baseline, weather_wins
 
 
 def test_log_results_creates_one_run_per_method(tmp_path):
@@ -55,3 +55,10 @@ def test_weather_rule_uses_unrounded_mae_for_years_better():
     assert round(v1[0], 1) == round(v2[0], 1)
     rule = {"min_gain": 0.0, "min_years_better": 5}
     assert weather_wins(v1, v2, rule)
+
+
+def test_pick_best_baseline_picks_the_lowest_mae():
+    means = pd.Series({"persistence": 10.0, "rolling_level": 7.5, "seasonal_naive": 9.0})
+    name, value = pick_best_baseline(means)
+    assert name == "rolling_level"
+    assert value == 7.5

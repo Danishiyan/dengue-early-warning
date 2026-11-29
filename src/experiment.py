@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import mlflow
 import pandas as pd
 
+from src.baselines import mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
 from src.features import HORIZONS
 from src.log import setup_logging
@@ -77,6 +78,38 @@ def experiment_params(feature_set: str, horizon: int = 1) -> dict[str, dict]:
     }
 
 
+def baseline_mae_by_year(data: pd.DataFrame, horizon: int) -> pd.DataFrame:
+    """Per-fold MAE for persistence, rolling level and seasonal naive, aligned with the CV folds.
+
+    seasonal_naive has no value for rows less than 52 weeks into an area's history, so those
+    rows are skipped only for that baseline (the other two use every row in the fold).
+    """
+    rows = []
+    for year, _train, test in time_series_folds(data):
+        row = {"test_year": year}
+        row["persistence"] = mae(test["target"], test["cases"])
+        row["rolling_level"] = mae(test["target"], test["rolling_level_4"])
+        valid = test.dropna(subset=["seasonal_naive"])
+        skipped = len(test) - len(valid)
+        if skipped:
+            logger.info(
+                "%d week(s) ahead, test year %d: skipped %d row(s) with no seasonal_naive baseline",
+                horizon,
+                year,
+                skipped,
+            )
+        row["seasonal_naive"] = mae(valid["target"], valid["seasonal_naive"])
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("test_year")
+
+
+def pick_best_baseline(means: pd.Series) -> tuple[str, float]:
+    """The naive baseline (persistence, rolling_level or seasonal_naive) with the lowest MAE."""
+    candidates = means[["persistence", "rolling_level", "seasonal_naive"]]
+    name = candidates.idxmin()
+    return name, candidates[name]
+
+
 def weather_wins(v1: pd.Series, v2: pd.Series, rule: dict = RULE) -> bool:
     """Pre-registered rule: v2 needs a large enough average gain AND enough winning years."""
     gain = 1 - v2.mean() / v1.mean()
@@ -118,12 +151,23 @@ if __name__ == "__main__":
         log_results(v1, experiment_params("v1", h), **store, version="v1", horizon=h)
         log_results(v2[["model"]], experiment_params("v2", h), **store, version="v2", horizon=h)
 
+        baselines = baseline_mae_by_year(data, h)
         table = pd.DataFrame(
-            {"baseline": v1["baseline_last_week"], "v1": v1["model"], "v2": v2["model"]}
+            {
+                "baseline": baselines["persistence"],  # kept for continuity; same as persistence
+                "persistence": baselines["persistence"],
+                "rolling_level": baselines["rolling_level"],
+                "seasonal_naive": baselines["seasonal_naive"],
+                "v1": v1["model"],
+                "v2": v2["model"],
+            }
         )
         by_year.append(table.assign(horizon=h))
         chosen = "v2" if weather_wins(v1["model"], v2["model"]) else "v1"
         means = table.mean()
+        served_mae = means[chosen]
+        best_baseline, best_baseline_mae = pick_best_baseline(means)
+        lead_vs_best_pct = (1 - served_mae / best_baseline_mae) * 100
         summary.append(
             {
                 "horizon": h,
@@ -135,6 +179,13 @@ if __name__ == "__main__":
                 "v2_years_better_rounded": int((table["v2"].round(1) < table["v1"].round(1)).sum()),
                 "chosen": chosen,
                 "beats_baseline": bool(means[chosen] < means["baseline"]),
+                "persistence": means["persistence"],
+                "rolling_level": means["rolling_level"],
+                "seasonal_naive": means["seasonal_naive"],
+                "best_baseline": best_baseline,
+                "best_baseline_mae": best_baseline_mae,
+                "lead_vs_best_pct": lead_vs_best_pct,
+                "beats_best_baseline": bool(served_mae < best_baseline_mae),
             }
         )
 

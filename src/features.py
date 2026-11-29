@@ -84,6 +84,8 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
         # Real start date of the label week; reporting weeks are not always 7 days
         # (e.g. 2025-12-20 -> 2025-12-29).
         df[f"target_h{h}_week"] = df.groupby("district")["start_date"].shift(-h)
+        df[f"seasonal_naive_h{h}"] = by_area.shift(52 - h)  # cases 52 weeks before the target week
+    df["rolling_level_4"] = df[["cases", "lag_1", "lag_2", "lag_3"]].mean(axis=1)
     # Drop rows whose own week or any lag week is missing (see add_missing_weeks).
     return df.dropna(subset=["cases", *[f"lag_{k}" for k in LAGS]]).reset_index(drop=True)
 

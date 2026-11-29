@@ -53,6 +53,7 @@ def load_training_data(horizon: int = 1) -> pd.DataFrame:
     df = df[df[f"{target}_reported"] & df[target].notna()].copy()
     df["target"] = df[target]
     df["target_week"] = df[target_week]
+    df["seasonal_naive"] = df[f"seasonal_naive_h{horizon}"]
     df["district"] = df["district"].astype("category")
     return df
 
