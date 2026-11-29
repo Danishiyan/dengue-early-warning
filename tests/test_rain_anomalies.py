@@ -33,16 +33,49 @@ def test_normals_and_train_anomalies_ignore_test_rows():
     assert not out_test1["rain_anom_b1"].equals(out_test2["rain_anom_b1"])
 
 
-def test_anomaly_equals_rain_minus_the_hand_computed_train_mean():
-    # 2021-01-04 and 2022-01-03 are both ISO week 1.
+def test_anomaly_equals_rain_minus_the_hand_computed_leave_one_year_out_mean():
+    # 2021-01-04 and 2022-01-03 are both ISO week 1. With only these 2 training years, each
+    # row's own year is left out, so its normal is just the OTHER row's value.
     train = make_frame("A", ["2021-01-04", "2022-01-03"], [10.0, 30.0])
     test = make_frame("A", ["2023-01-02"], [0.0])  # also week 1
 
     out_train, _ = add_rain_anomalies(train, test)
-    hand_mean = (10.0 + 30.0) / 2
 
-    assert out_train["rain_anom_b1"].iloc[0] == 10.0 - hand_mean
-    assert out_train["rain_anom_b1"].iloc[1] == 30.0 - hand_mean
+    assert out_train["rain_anom_b1"].iloc[0] == 10.0 - 30.0
+    assert out_train["rain_anom_b1"].iloc[1] == 30.0 - 10.0
+
+
+def test_leave_one_year_out_normal_for_training_rows_full_mean_for_test():
+    train = make_frame("A", ["2021-01-04", "2022-01-03", "2023-01-02"], [10.0, 20.0, 30.0])
+    test = make_frame("A", ["2024-01-01"], [0.0])  # also ISO week 1
+
+    out_train, out_test = add_rain_anomalies(train, test)
+
+    # Row 0 (2021, rain=10): its own year is left out -> normal = mean(20, 30) = 25.
+    assert out_train["rain_anom_b1"].iloc[0] == 10.0 - 25.0
+    # Row 1 (2022, rain=20): normal = mean(10, 30) = 20.
+    assert out_train["rain_anom_b1"].iloc[1] == 20.0 - 20.0
+    # Row 2 (2023, rain=30): normal = mean(10, 20) = 15.
+    assert out_train["rain_anom_b1"].iloc[2] == 30.0 - 15.0
+
+    # The test row's own year (2024) is never a training year, so there is nothing to leave
+    # out: its normal is the plain mean over all three training years.
+    assert out_test["rain_anom_b1"].iloc[0] == 0.0 - 20.0
+
+
+def test_training_row_anomaly_moves_by_exactly_its_own_rain_change():
+    train = make_frame("A", ["2021-01-04", "2022-01-03", "2023-01-02"], [10.0, 20.0, 30.0])
+    test = make_frame("A", ["2024-01-01"], [0.0])
+
+    out_train1, _ = add_rain_anomalies(train, test)
+
+    changed_train = train.copy()
+    changed_train.loc[0, "rain_b1"] += 5.0
+    out_train2, _ = add_rain_anomalies(changed_train, test)
+
+    # Row 0's own year is excluded from its own normal, so its normal cannot move when its
+    # own rain moves: its anomaly shifts by exactly the +5 change to its own rain value.
+    assert out_train2["rain_anom_b1"].iloc[0] - out_train1["rain_anom_b1"].iloc[0] == 5.0
 
 
 def test_inputs_are_not_modified():
