@@ -99,7 +99,7 @@ count (`OMP_NUM_THREADS`, `LOKY_MAX_CPU_COUNT`) was tested directly and has no e
 a CI job that publishes from a canonical Linux environment (`reports/environment.txt`). There, weather manages
 only 2 of 5 years at 4 weeks (2.30% gain) — not close to the rule at any horizon, confirming the "fragile" warning
 v1.2.1 gave for that result. All three horizons serve v1. A small difference between CPU types (e.g. an ARM Mac vs
-x86 Linux) remains even with training now deterministic — up to about 0.07 MAE at 4 weeks — but it no longer
+x86 Linux) remains even with training now deterministic — about 0.07 MAE at 1 and 4 weeks — but it no longer
 changes which feature set passes the rule.
 
 ## Fairness and risk
@@ -115,7 +115,7 @@ changes which feature set passes the rule.
   the 4-week decision in turn before landing here — see **Correction (v1.2.1)** and **Correction (v1.2.2)** above.
 - Published numbers come from the CI `results` job (canonical Linux x86 environment, `reports/environment.txt`),
   with early stopping off so every model uses exactly 100 trees. A small difference remains between CPU types
-  (e.g. an ARM Mac vs x86 Linux), up to about 0.07 MAE at 4 weeks — see **Correction (v1.2.2)**. Thread count has
+  (e.g. an ARM Mac vs x86 Linux), about 0.07 MAE at 1 and 4 weeks — see **Correction (v1.2.2)**. Thread count has
   no effect.
 - At 4 weeks most models use all 100 trees, so more trees might help; not tuned yet.
 - Before v1.2.0 the final model also trained on 26 rows (week of 2026-08-10) whose target week was still being reported. Fixed; cross-validation results are unchanged because those rows are from 2026.

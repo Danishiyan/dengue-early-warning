@@ -144,7 +144,7 @@ python -m src.baselines   # print baseline MAE, save chart + reports/baseline_re
 
 **What I learned:** the first model was ~15% *worse* than the baseline because this week's cases were missing from the features and the training loss (squared error) didn't match the reported metric (MAE). Fixing both made it beat the baseline. A unit test now guards the feature list.
 
-**Limitations:** gains are modest (6.5%), and smallest in 2023, the largest outbreak year; case history alone can't anticipate sudden outbreaks in big areas. Try predicting the % change for large areas, where absolute errors are biggest. Published numbers come from the CI `results` job (Linux x86, Python 3.12). Early stopping is off, so every model uses exactly 100 trees. With early stopping on (sklearn's default above 10,000 rows) the number of trees varied between 57 and 100 per fold and amplified tiny floating-point differences between machines. A small difference remains between CPU types (e.g. an ARM Mac vs x86 Linux), up to about 0.07 MAE at 4 weeks. Thread count has no effect.
+**Limitations:** gains are modest (6.5%), and smallest in 2023, the largest outbreak year; case history alone can't anticipate sudden outbreaks in big areas. Try predicting the % change for large areas, where absolute errors are biggest. Published numbers come from the CI `results` job (Linux x86, Python 3.12). Early stopping is off, so every model uses exactly 100 trees. With early stopping on (sklearn's default above 10,000 rows) the number of trees varied between 57 and 100 per fold and amplified tiny floating-point differences between machines. A small difference remains between CPU types (e.g. an ARM Mac vs x86 Linux), about 0.07 MAE at 1 and 4 weeks. Thread count has no effect.
 
 ```bash
 python -m src.evaluate   # per-area errors + forecast chart for 2025
@@ -184,7 +184,7 @@ Numbers are from the CI `results` job, canonical environment (see **Early warnin
 
 **Result: weather did not pass at 1 week.** It lowered the average error by only 0.05% (effectively nothing, well below the 2% bar), even though it was better in 2 of 5 years, so the live API uses v1 for 1-week forecasts.
 
-**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds nothing measurable. Rain matters most while an outbreak is building, which takes weeks. **Next (v1.2.0):** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
+**What I learned:** for a forecast **one week ahead**, this week's cases already carry most of the signal (autocorrelation 0.96), so weather adds nothing measurable. Rain matters most while an outbreak is building, which takes weeks. **Done in v1.2:** forecast 1, 2 and 4 weeks ahead and measure whether weather adds more as the warning time grows, again with the rule written first.
 
 ```bash
 python -m src.experiment   # v1 vs v2 for every horizon, same CV -> MLflow runs + reports/horizons_summary.csv, horizons_by_year.csv
@@ -216,7 +216,7 @@ image (`reports/environment.txt`), with early stopping off so every model uses e
 > (2.30% gain) — not close to the rule at any horizon. The rule itself (≥ 2% gain **and** ≥ 3 of 5 years) was never
 > changed.
 
-- The model's lead over the baseline grows with the horizon: 6.5% → 6.0% → 10.1%.
+- The model's lead over the baseline is 6.5% / 6.0% / 10.1% at 1 / 2 / 4 weeks — largest at 4 weeks.
 - Weather does not pass the rule at any horizon. Earlier runs with early stopping on showed a larger 4-week gain
   (2.56% on a Mac); with deterministic training it is 2.30%, and only 2 of 5 years, not 3. Weather's effect is
   about the size of the model's run-to-run variation, so with this data it cannot be distinguished from noise.
