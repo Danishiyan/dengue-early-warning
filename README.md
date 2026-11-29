@@ -280,6 +280,8 @@ The same Docker image is deployed to **Render** (free web service, Singapore reg
 | **Port** | Read from the `PORT` variable the platform sets (8000 locally) |
 | **Free-tier limits** | 0.1 CPU, 512 MB RAM; sleeps after inactivity, so the first request can take ~50 s |
 
+See [docs/ROLLBACK.md](docs/ROLLBACK.md) for how to roll back a bad deploy.
+
 **Deployment bug I fixed:** the first cloud build froze for 16 minutes while training, although the same Dockerfile trains in seconds in CI. Small cloud containers report the host machine's CPU count, not their own small share, so scikit-learn's OpenMP started many threads that fought over a fraction of one CPU. Setting `OMP_NUM_THREADS=1` and `LOKY_MAX_CPU_COUNT=1` in the Dockerfile fixed it: the build now takes about 1.5 minutes.
 
 **Next:** deploy the same image to Azure Container Apps (no code changes needed, since the port comes from `PORT`).

@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- API: fixed-window per-IP rate limit (`rate_limit.per_minute`, default 60/min); `/health` and `/ready` are never
+  limited. Returns 429 with a `Retry-After` header once the limit is hit.
+- `docs/ROLLBACK.md`: how to roll back a bad deploy on Render.
 
 ## [1.2.2] - 2026-11-29
 ### Added

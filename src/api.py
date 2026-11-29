@@ -2,12 +2,14 @@
 
 import json
 import logging
+import time
 from datetime import date
 from functools import lru_cache
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from src.config import load_config
@@ -27,6 +29,55 @@ app = FastAPI(
     ),
     version=APP_VERSION,
 )
+
+RATE_LIMIT = load_config()["rate_limit"]["per_minute"]
+UNLIMITED_PATHS = {"/health", "/ready"}
+# Per-process memory: fine for one instance; several instances would need a shared
+# store (e.g. Redis) instead.
+REQUEST_COUNTS: dict[str, tuple[int, int]] = {}
+
+
+def now() -> float:
+    """Current time in seconds since the epoch. A function, so tests can pretend it is any time."""
+    return time.time()
+
+
+def reset_rate_limit() -> None:
+    """Clear the in-memory limiter state (used by tests so they don't affect each other)."""
+    REQUEST_COUNTS.clear()
+
+
+def client_ip(request: Request) -> str:
+    """The caller's IP: the first X-Forwarded-For value if present, else the socket address."""
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    """Fixed window, one minute, per client IP. /health and /ready are never limited."""
+    if request.url.path in UNLIMITED_PATHS:
+        return await call_next(request)
+
+    window = int(now() // 60)
+    for stale_ip in [ip for ip, (win, _) in REQUEST_COUNTS.items() if win != window]:
+        del REQUEST_COUNTS[stale_ip]  # drop entries from older windows so the dict stays small
+
+    ip = client_ip(request)
+    _, count = REQUEST_COUNTS.get(ip, (window, 0))
+    count += 1
+    REQUEST_COUNTS[ip] = (window, count)
+
+    if count > RATE_LIMIT:
+        retry_after = 60 - int(now() % 60)
+        return JSONResponse(
+            status_code=429,
+            content={"detail": f"Too many requests, try again in {retry_after} s"},
+            headers={"Retry-After": str(retry_after)},
+        )
+    return await call_next(request)
 
 
 class Forecast(BaseModel):
