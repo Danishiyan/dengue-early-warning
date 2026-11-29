@@ -1,11 +1,11 @@
 """v1.4 weather follow-up: validation-year selection (piece 3) and the one final test (piece 4).
 
 See docs/EXPERIMENT_PLAN.md "v1.4" and its addenda: selection compares A and B on validation
-years 2016-2020 only (select_variant asserts every validation year is before 2021, so this
-module can never evaluate v3a/v3b on 2021-2025 by accident). final_test is the only function
-allowed to use 2021-2025, and it has already run exactly once (docs/EXPERIMENT_PLAN.md, "Final
-test record") -- it must never run again, and the CLI's `final` subcommand (manual reproduction
-only) is not called by CI.
+years 2016-2020 only (select_variant asserts validation_years equals exactly that list, so this
+module can never evaluate v3a/v3b on 2021-2025, or on a partial or substituted set of years, by
+accident). final_test is the only function allowed to use 2021-2025, and it has already run
+exactly once (docs/EXPERIMENT_PLAN.md, "Final test record") -- it must never run again, and the
+CLI's `final` subcommand (manual reproduction only) is not called by CI.
 """
 
 import argparse
@@ -14,6 +14,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from src.anomalies import add_rain_anomalies
@@ -31,7 +32,6 @@ REPORTS_DIR = CONFIG["paths"]["reports"]
 SELECTION_CSV = REPORTS_DIR / "v14_selection.csv"
 VALIDATION_YEARS = [2016, 2017, 2018, 2019, 2020]
 FINAL_TEST_YEARS = [2021, 2022, 2023, 2024, 2025]  # matches config evaluation.test_years
-FINAL_TEST_YEARS_START = 2021  # piece 4 only; this module must never evaluate these years
 
 
 def pick_variant(mean_a: float, mean_b: float) -> str:
@@ -41,9 +41,9 @@ def pick_variant(mean_a: float, mean_b: float) -> str:
 
 def select_variant(horizon: int, validation_years: list[int] = VALIDATION_YEARS) -> dict:
     """Compare v3a and v3b on validation_years; B wins only if strictly lower, else A."""
-    assert all(year < FINAL_TEST_YEARS_START for year in validation_years), (
-        f"select_variant must only use validation years before {FINAL_TEST_YEARS_START} "
-        f"(2021-2025 is reserved for the final test), got {validation_years}"
+    assert validation_years == VALIDATION_YEARS, (
+        f"select_variant must use exactly the pre-registered validation years "
+        f"{VALIDATION_YEARS} (2021-2025 is reserved for the final test), got {validation_years}"
     )
 
     data = load_training_data(horizon)
@@ -54,6 +54,12 @@ def select_variant(horizon: int, validation_years: list[int] = VALIDATION_YEARS)
         fold_transform=add_rain_anomalies,
         test_years=validation_years,
     )
+
+    for results, label in [(results_a, "A"), (results_b, "B")]:
+        assert np.isfinite(results["model"]).all(), (
+            f"variant {label} produced a non-finite MAE for horizon {horizon}: "
+            f"{results['model'].to_dict()}"
+        )
 
     mean_a = results_a["model"].mean()
     mean_b = results_b["model"].mean()
