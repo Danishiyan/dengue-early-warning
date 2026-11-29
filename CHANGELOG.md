@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- Weather block features (v1.4 variant A), not used by served models.
 
 ## [1.3.0] - 2026-11-29
 ### Added
