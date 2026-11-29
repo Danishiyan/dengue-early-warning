@@ -9,7 +9,7 @@ from sklearn.ensemble import HistGradientBoostingRegressor
 
 from src.baselines import REPORTS_DIR, mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
-from src.features import FEATURES_CSV, HORIZONS, LAGS, WEATHER_FEATURES
+from src.features import FEATURES_CSV, HORIZONS, LAGS, WEATHER_BLOCK_FEATURES, WEATHER_FEATURES
 from src.log import setup_logging
 from src.provenance import save_provenance
 
@@ -29,6 +29,8 @@ FEATURE_SETS = {
     ],
 }
 FEATURE_SETS["v2"] = [*FEATURE_SETS["v1"], *WEATHER_FEATURES]
+# v1.4 variant A (docs/EXPERIMENT_PLAN.md): not trained or evaluated until selection (piece 3).
+FEATURE_SETS["v3a"] = [*FEATURE_SETS["v1"], *WEATHER_BLOCK_FEATURES]
 SERVE = {int(h): name for h, name in CONFIG["model"]["serve"].items()}  # horizon -> feature set
 FEATURES = FEATURE_SETS[SERVE[1]]  # 1-week set (used by evaluate.py and the CV defaults)
 

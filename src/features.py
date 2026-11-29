@@ -21,6 +21,13 @@ HORIZONS = CONFIG["data"]["horizons"]
 WEATHER_CSV = CONFIG["paths"]["weather_daily"]
 WINDOW = CONFIG["weather"]["window_weeks"]
 WEATHER_FEATURES = ["rain_recent", "rain_before", "temp_recent", "humidity_recent"]
+# v1.4 variant A (docs/EXPERIMENT_PLAN.md): 4-week blocks, (start, end) in weeks before week t.
+WEATHER_BLOCKS = {1: (0, 3), 2: (4, 7), 3: (8, 11)}  # block 1 = t-3..t, 2 = t-7..t-4, 3 = t-11..t-8
+WEATHER_BLOCK_FEATURES = (
+    [f"rain_b{b}" for b in WEATHER_BLOCKS]
+    + [f"temp_b{b}" for b in WEATHER_BLOCKS]
+    + [f"humidity_b{b}" for b in WEATHER_BLOCKS]
+)
 
 
 def add_missing_weeks(df: pd.DataFrame) -> pd.DataFrame:
@@ -128,17 +135,46 @@ def add_weather_features(weekly: pd.DataFrame) -> pd.DataFrame:
     return weekly[["district", "start_date", *WEATHER_FEATURES]]
 
 
+def add_weather_blocks(weekly: pd.DataFrame) -> pd.DataFrame:
+    """Rain sum and mean temperature/humidity over three 4-week blocks per area (v1.4 variant A).
+
+    Block 1 = weeks t-3..t, block 2 = t-7..t-4, block 3 = t-11..t-8. Shifting by the block's start
+    before rolling means a block for week t only ever uses week t or earlier weeks. min_periods=4
+    means any missing week inside a block makes that block NaN, instead of silently using 3 weeks.
+    """
+    weekly = weekly.sort_values(["district", "start_date"]).reset_index(drop=True)
+    by_area = weekly.groupby("district")
+
+    for b, (start, _end) in WEATHER_BLOCKS.items():
+        weekly[f"rain_b{b}"] = by_area["rain"].transform(
+            lambda s, start=start: s.shift(start).rolling(4, min_periods=4).sum()
+        )
+        weekly[f"temp_b{b}"] = by_area["temp"].transform(
+            lambda s, start=start: s.shift(start).rolling(4, min_periods=4).mean()
+        )
+        weekly[f"humidity_b{b}"] = by_area["humidity"].transform(
+            lambda s, start=start: s.shift(start).rolling(4, min_periods=4).mean()
+        )
+    return weekly[["district", "start_date", *WEATHER_BLOCK_FEATURES]]
+
+
 if __name__ == "__main__":
     setup_logging()
     raw = pd.read_csv(RAW_CSV, parse_dates=["start_date", "end_date"])
     data = add_features(clean(raw))
 
     daily = pd.read_csv(WEATHER_CSV, parse_dates=["date"])
-    weather = add_weather_features(weekly_weather(daily, raw))
+    weekly = weekly_weather(daily, raw)
+    weather = add_weather_features(weekly)
+    weather_blocks = add_weather_blocks(weekly)
     data = data.merge(weather, on=["district", "start_date"], how="left")
+    data = data.merge(weather_blocks, on=["district", "start_date"], how="left")
     missing = data[WEATHER_FEATURES].isna().sum()
     if missing.any():
         logger.warning("Rows without weather features:\n%s", missing.to_string())
+    missing_blocks = data[WEATHER_BLOCK_FEATURES].isna().sum()
+    if missing_blocks.any():
+        logger.warning("Rows without weather block features:\n%s", missing_blocks.to_string())
 
     FEATURES_CSV.parent.mkdir(parents=True, exist_ok=True)
     data.to_csv(FEATURES_CSV, index=False)
