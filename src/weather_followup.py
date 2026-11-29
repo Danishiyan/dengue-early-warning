@@ -3,11 +3,14 @@
 See docs/EXPERIMENT_PLAN.md "v1.4" and its addenda: selection compares A and B on validation
 years 2016-2020 only (select_variant asserts every validation year is before 2021, so this
 module can never evaluate v3a/v3b on 2021-2025 by accident). final_test is the only function
-allowed to use 2021-2025, and it runs exactly once, on the variant piece 3 already chose -- it
-never re-decides between A and B itself.
+allowed to use 2021-2025, and it has already run exactly once (docs/EXPERIMENT_PLAN.md, "Final
+test record") -- it must never run again, and the CLI's `final` subcommand (manual reproduction
+only) is not called by CI.
 """
 
+import argparse
 import logging
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -151,8 +154,11 @@ def final_test(horizon: int) -> dict:
     }
 
 
-if __name__ == "__main__":
-    setup_logging()
+def run_selection() -> None:
+    """Compare A and B per horizon on validation years 2016-2020; write reports/v14_selection.csv.
+
+    This is the only path CI runs (ci.yml: `python -m src.weather_followup select`).
+    """
     rows = []
     for h in HORIZONS:
         result = select_variant(h)
@@ -175,6 +181,21 @@ if __name__ == "__main__":
     summary.to_csv(SELECTION_CSV, index=False)
     logger.info("Saved reports/v14_selection.csv")
 
+
+def run_final_test() -> None:
+    """Rerun the one-time final test on 2021-2025, for manual reproduction only.
+
+    The official result is CI run 46284769469 on commit 34da05b (see docs/EXPERIMENT_PLAN.md,
+    "Final test record"), already committed to reports/v14_final.csv and v14_outbreak.csv.
+    Normal CI never calls this -- ci.yml only runs `select`.
+    """
+    print(
+        "WARNING: this is a manual reproduction only, not the official v1.4 final test.\n"
+        "The official result is CI run 46284769469 on commit 34da05b "
+        "(docs/EXPERIMENT_PLAN.md, 'Final test record'). Do not treat these numbers as official, "
+        "and do not overwrite reports/v14_final.csv or v14_outbreak.csv with them.",
+        file=sys.stderr,
+    )
     final_rows, outbreak_rows = [], []
     for h in HORIZONS:
         result = final_test(h)
@@ -208,3 +229,22 @@ if __name__ == "__main__":
     pd.DataFrame(final_rows).to_csv(REPORTS_DIR / "v14_final.csv", index=False)
     pd.DataFrame(outbreak_rows).to_csv(REPORTS_DIR / "v14_outbreak.csv", index=False)
     logger.info("Saved reports/v14_final.csv and reports/v14_outbreak.csv")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "command",
+        nargs="?",
+        default="select",
+        choices=["select", "final"],
+        help="'select' (default, used by CI): validation-year comparison only. "
+        "'final': manual reproduction of the one-time 2021-2025 test; not for CI.",
+    )
+    args = parser.parse_args()
+
+    setup_logging()
+    if args.command == "select":
+        run_selection()
+    else:
+        run_final_test()
