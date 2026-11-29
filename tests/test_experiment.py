@@ -46,3 +46,12 @@ def test_weather_rule_needs_both_conditions():
     v1 = pd.Series([10.0] * 5)
     big_one_year = pd.Series([5.0, 10.1, 10.1, 10.1, 10.1])  # big average gain, 1 year
     assert not weather_wins(v1, big_one_year)
+
+
+def test_weather_rule_uses_unrounded_mae_for_years_better():
+    v1 = pd.Series([10.04] * 5)
+    v2 = pd.Series([10.01] * 5)
+    # Rounded to 0.1 cases both are 10.0, a tie in every year; unrounded, v2 is better every year.
+    assert round(v1[0], 1) == round(v2[0], 1)
+    rule = {"min_gain": 0.0, "min_years_better": 5}
+    assert weather_wins(v1, v2, rule)

@@ -80,7 +80,7 @@ def cross_validate(df: pd.DataFrame, features: list[str] = FEATURES) -> pd.DataF
                 "model": mae(test["target"], model.predict(test[features])),
             }
         )
-    return pd.DataFrame(rows).set_index("test_year").round(1)
+    return pd.DataFrame(rows).set_index("test_year")
 
 
 if __name__ == "__main__":
@@ -100,8 +100,11 @@ if __name__ == "__main__":
             gain,
         )
         if h == 1:
-            logger.info("MAE (cases per area per week), lower is better:\n%s", results.to_string())
-            results.to_csv(REPORTS_DIR / "model_results.csv")
+            logger.info(
+                "MAE (cases per area per week), lower is better:\n%s",
+                results.round(1).to_string(),
+            )
+            results.round(1).to_csv(REPORTS_DIR / "model_results.csv")
 
         final_model = make_model().fit(data[features], data["target"])
         path = model_path(h)
