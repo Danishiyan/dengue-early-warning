@@ -1,5 +1,6 @@
 """Tests for the forecast API."""
 
+import csv
 import time
 from datetime import date
 
@@ -7,7 +8,16 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api import RATE_LIMIT, Forecast, app, data_last_week, forecast_week, reset_rate_limit
+from src.api import (
+    RATE_LIMIT,
+    STATIC_DIR,
+    Forecast,
+    app,
+    data_last_week,
+    forecast_week,
+    reset_rate_limit,
+)
+from src.config import PROJECT_ROOT
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
@@ -213,8 +223,33 @@ def test_home_page_returns_html_with_the_title():
     assert "Dengue forecast map" in response.text
 
 
+def test_home_page_has_the_main_structural_elements():
+    response = client.get("/")
+    for element_id in ("status-strip", "tile-map", "side-panel"):
+        assert f'id="{element_id}"' in response.text
+
+
 def test_static_index_html_is_served():
     assert client.get("/static/index.html").status_code == 200
+
+
+def test_app_js_builds_the_dom_safely():
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "innerHTML" not in script
+    assert "eval(" not in script
+
+
+def test_app_js_accuracy_note_matches_published_numbers():
+    """The dashboard's accuracy line must stay traceable to the official results record."""
+    with open(PROJECT_ROOT / "reports" / "horizons_summary.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    horizon_1 = next(row for row in rows if row["horizon"] == "1")
+    macro_mae = round(float(horizon_1["macro_model"]), 1)
+    lead_pct = round(float(horizon_1["lead_vs_best_pct"]), 1)
+
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert str(macro_mae) in script
+    assert str(lead_pct) in script
 
 
 def test_home_page_is_never_rate_limited():
