@@ -28,7 +28,7 @@ model:
   random_state: 42       # makes training repeatable
   early_stopping: false   # fixed number of trees: results don't depend on where a validation split stops training
   max_iter: 100           # sklearn default; now always used in full
-  serve:                 # feature set per horizon, chosen by the weather rule (reports/horizons_summary.csv)
+  serve:                 # feature set per horizon: v1.2 weather rule for v1/v2; v1.4 pre-registered test for v3a (docs/EXPERIMENT_PLAN.md)
     # v1.5.0: 4-week uses v3a (v1.4 final test passed, docs/EXPERIMENT_PLAN.md); 1 and 2 weeks stay v1
     1: v1
     2: v1

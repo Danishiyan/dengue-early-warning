@@ -215,6 +215,13 @@ def score_horizon(h: int, store: dict) -> tuple[pd.DataFrame, dict, pd.DataFrame
             data, FEATURE_SETS[served_name], fold_transform=FOLD_TRANSFORMS.get(served_name)
         )
         table[served_name] = served_cv["model"]
+        log_results(
+            served_cv[["model"]],
+            experiment_params(served_name, h),
+            **store,
+            version=served_name,
+            horizon=h,
+        )
 
     chosen = "v2" if weather_wins(v1["model"], v2["model"]) else "v1"
     means = table.mean()
