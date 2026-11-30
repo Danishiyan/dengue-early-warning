@@ -94,7 +94,7 @@ curl http://localhost:8000/forecast/colombo
 | Endpoint | Returns |
 |---|---|
 | `GET /` | The dashboard page (static HTML/JS served by the same FastAPI app) |
-| `GET /forecasts?weeks_ahead=` | Forecasts for all 26 areas in one call (1, 2 or 4; same fields as /forecast/{area}) |
+| `GET /forecasts?weeks_ahead=` | All 26 areas in one call (1, 2 or 4). Shared fields (based_on_week, forecast_week_starting, data age, stale, warning, model_version) appear once at the top; each area has district, cases_that_week and forecast_cases. |
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
 | `GET /ready` | Every model and the data load successfully, plus provenance (see the [model card](docs/MODEL_CARD.md#operations-v13)); 503 if not |
 | `GET /areas` | The 26 area names |
