@@ -5,9 +5,15 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.4.0] - 2026-11-30
 ### Added
-- GET /forecasts batch endpoint (all areas in one call) and a home page at /, now an interactive
-  tile-map dashboard at /.
+- GET /forecasts batch endpoint (all areas in one call).
+- Interactive tile-map dashboard at /.
+- CI smoke test of the home page (/).
+### Fixed
+- GET /forecasts checks that every area agrees on `based_on_week` and `forecast_week_starting`
+  before returning, raising a 500 with a clear message if they disagree.
 
 ## [1.3.0] - 2026-11-29
 ### Added

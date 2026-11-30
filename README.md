@@ -13,8 +13,8 @@ official Ministry of Health tool.
 Dengue is one of Sri Lanka's biggest public-health problems. Outbreaks follow rain and
 temperature with a delay of a few weeks, so earlier forecasts give health teams time to act.
 
-**🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com/docs](https://dengue-early-warning-lwgf.onrender.com/docs) —
-try `GET /forecast/{area}?weeks_ahead=` in the browser (first request after a quiet period can
+**🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com](https://dengue-early-warning-lwgf.onrender.com/) —
+API docs: [/docs](https://dengue-early-warning-lwgf.onrender.com/docs) (first request after a quiet period can
 take ~50 s while the free server wakes up).
 
 ![Live demo: calling the forecast API on Render](reports/figures/10_live_demo.gif)
@@ -107,7 +107,7 @@ curl http://localhost:8000/forecast/colombo
   "data_age_weeks": 11,
   "stale": true,
   "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
-  "model_version": "1.3.0 (v1 features)"
+  "model_version": "1.4.0 (v1 features)"
 }
 ```
 
@@ -135,9 +135,9 @@ reports/  # charts and published results (CI-generated)
 - [Changelog](CHANGELOG.md)
 
 ## Roadmap
-- v1.4: weather follow-up (longer rain/temperature/humidity lags) — in progress
-- v1.5: prediction intervals, not just point forecasts
-- v1.6: an alert level (low/medium/high), backtested against past outbreaks
+- v1.5: weather follow-up release (4-week weather blocks passed a pre-registered test)
+- v1.6: prediction intervals, not just point forecasts
+- v1.7: an alert level (low/medium/high), backtested against past outbreaks
 
 ## Licence
 [MIT](LICENSE)
