@@ -2,7 +2,6 @@
 
 import csv
 import re
-import time
 from datetime import date
 
 import pandas as pd
@@ -22,6 +21,15 @@ from src.config import PROJECT_ROOT
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
+
+# The rate limiter's fixed window is keyed on the real clock, so a minute boundary crossed
+# mid-test would reset the count and make these tests flaky. Freeze it instead.
+FROZEN = 1_800_000_000.0
+
+
+@pytest.fixture(autouse=True)
+def _freeze_clock(monkeypatch):
+    monkeypatch.setattr("src.api.now", lambda: FROZEN)
 
 
 @pytest.fixture(autouse=True)
@@ -170,7 +178,7 @@ def test_the_next_minute_resets_the_count(monkeypatch):
         client.get("/areas")
     assert client.get("/areas").status_code == 429
 
-    monkeypatch.setattr("src.api.now", lambda: time.time() + 60)
+    monkeypatch.setattr("src.api.now", lambda: FROZEN + 60)
     assert client.get("/areas").status_code == 200
 
 

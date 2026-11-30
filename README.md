@@ -18,9 +18,11 @@ API docs: [/docs](https://dengue-early-warning-lwgf.onrender.com/docs) (first re
 take ~50 s while the free server wakes up).
 
 ![Live dashboard: dengue forecast map for 26 Sri Lankan health areas](reports/figures/12_dashboard_desktop.png)
-Live data, 30 Nov 2026 — source data ends 7 Sep 2026, so forecasts are marked stale.
+
+*Live data, 30 Nov 2026 — source data ends 7 Sep 2026, so forecasts are marked stale.*
 
 ## What it does
+- Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
 - Retrains automatically: the Docker build downloads fresh data and retrains the model before every deploy.
@@ -91,6 +93,8 @@ curl http://localhost:8000/forecast/colombo
 
 | Endpoint | Returns |
 |---|---|
+| `GET /` | The dashboard page (static HTML/JS served by the same FastAPI app) |
+| `GET /forecasts?weeks_ahead=` | All 26 areas in one call (1, 2 or 4). Shared fields (based_on_week, forecast_week_starting, data age, stale, warning, model_version) appear once at the top; each area has district, cases_that_week and forecast_cases. |
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
 | `GET /ready` | Every model and the data load successfully, plus provenance (see the [model card](docs/MODEL_CARD.md#operations-v13)); 503 if not |
 | `GET /areas` | The 26 area names |
