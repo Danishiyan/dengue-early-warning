@@ -9,17 +9,20 @@ from functools import lru_cache
 import joblib
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from src.config import load_config
+from src.config import PROJECT_ROOT, load_config
 from src.features import FEATURES_CSV, HORIZONS, RECENT_WEEKS
 from src.train import FEATURE_SETS, MODELS_DIR, SERVE, model_path
+
+STATIC_DIR = PROJECT_ROOT / "static"
 
 logger = logging.getLogger(__name__)
 
 FRESHNESS = load_config()["freshness"]
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 
 app = FastAPI(
     title="Sri Lanka Dengue Early Warning",
@@ -29,9 +32,11 @@ app = FastAPI(
     ),
     version=APP_VERSION,
 )
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 RATE_LIMIT = load_config()["rate_limit"]["per_minute"]
-UNLIMITED_PATHS = {"/health", "/ready"}
+UNLIMITED_PATHS = {"/health", "/ready", "/"}
+UNLIMITED_PREFIXES = ("/static/",)  # page assets, like the unlimited paths above
 # Per-process memory: fine for one instance; several instances would need a shared
 # store (e.g. Redis) instead.
 REQUEST_COUNTS: dict[str, tuple[int, int]] = {}
@@ -57,8 +62,13 @@ def client_ip(request: Request) -> str:
 
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
-    """Fixed window, one minute, per client IP. /health and /ready are never limited."""
-    if request.url.path in UNLIMITED_PATHS:
+    """Fixed window, one minute, per client IP.
+
+    /health, /ready, / and /static/* (page assets) are never limited; the API calls
+    themselves (/areas, /forecast, /forecasts) stay limited.
+    """
+    path = request.url.path
+    if path in UNLIMITED_PATHS or path.startswith(UNLIMITED_PREFIXES):
         return await call_next(request)
 
     window = int(now() // 60)
@@ -93,6 +103,24 @@ class Forecast(BaseModel):
     stale: bool
     warning: str | None
     model_version: str
+
+
+class AreaForecast(BaseModel):
+    district: str
+    cases_that_week: int
+    forecast_cases: float
+
+
+class ForecastsResponse(BaseModel):
+    weeks_ahead: int
+    based_on_week: str
+    forecast_week_starting: str
+    data_last_week: str
+    data_age_weeks: int
+    stale: bool
+    warning: str | None
+    model_version: str
+    areas: list[AreaForecast]
 
 
 @lru_cache
@@ -170,6 +198,12 @@ def load_provenance() -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+@app.get("/", response_class=FileResponse)
+def home() -> FileResponse:
+    """The dashboard home page (piece 2 builds the real page)."""
+    return FileResponse(STATIC_DIR / "index.html")
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
@@ -208,6 +242,65 @@ def forecast(
         weeks_still_being_reported=RECENT_WEEKS,
         **freshness(target_week),
         model_version=f"{APP_VERSION} ({SERVE[weeks_ahead]} features)",
+    )
+
+
+@app.get("/forecasts", response_model=ForecastsResponse)
+def forecasts(
+    weeks_ahead: int = Query(1, description="How many weeks ahead to forecast: 1, 2 or 4"),
+) -> ForecastsResponse:
+    """All 26 areas in one call, sorted by name. Calls forecast() per area, so the numbers
+    are identical to /forecast/{area} for the same horizon (same model, features, clipping,
+    freshness logic)."""
+    if weeks_ahead not in SERVE:
+        raise HTTPException(status_code=422, detail=f"weeks_ahead must be one of {sorted(SERVE)}")
+
+    districts = sorted(load_latest_rows()["district"].astype(str))
+    per_area = [forecast(district, weeks_ahead) for district in districts]
+    first = per_area[0]
+    for area in per_area:
+        if (
+            area.based_on_week != first.based_on_week
+            or area.forecast_week_starting != first.forecast_week_starting
+        ):
+            logger.error(
+                "Areas disagree on forecast week for weeks_ahead=%s: %s is based on %s "
+                "(forecast week %s) but %s is based on %s (forecast week %s)",
+                weeks_ahead,
+                first.district,
+                first.based_on_week,
+                first.forecast_week_starting,
+                area.district,
+                area.based_on_week,
+                area.forecast_week_starting,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    f"Areas disagree on forecast week: {first.district} is based on "
+                    f"{first.based_on_week} (forecast week {first.forecast_week_starting}) but "
+                    f"{area.district} is based on {area.based_on_week} "
+                    f"(forecast week {area.forecast_week_starting})"
+                ),
+            )
+
+    return ForecastsResponse(
+        weeks_ahead=first.weeks_ahead,
+        based_on_week=first.based_on_week,
+        forecast_week_starting=first.forecast_week_starting,
+        data_last_week=first.data_last_week,
+        data_age_weeks=first.data_age_weeks,
+        stale=first.stale,
+        warning=first.warning,
+        model_version=first.model_version,
+        areas=[
+            AreaForecast(
+                district=f.district,
+                cases_that_week=f.cases_that_week,
+                forecast_cases=f.forecast_cases,
+            )
+            for f in per_area
+        ],
     )
 
 

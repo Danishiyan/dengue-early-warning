@@ -1,5 +1,7 @@
 """Tests for the forecast API."""
 
+import csv
+import re
 import time
 from datetime import date
 
@@ -7,7 +9,16 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api import RATE_LIMIT, app, data_last_week, forecast_week, reset_rate_limit
+from src.api import (
+    RATE_LIMIT,
+    STATIC_DIR,
+    Forecast,
+    app,
+    data_last_week,
+    forecast_week,
+    reset_rate_limit,
+)
+from src.config import PROJECT_ROOT
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
@@ -97,7 +108,7 @@ def test_old_forecast_is_marked_stale(monkeypatch):
     assert body["stale"] is True
     assert body["warning"] is not None
     assert body["data_age_weeks"] > 6
-    assert "1.3.0" in body["model_version"]
+    assert "1.4.0" in body["model_version"]
 
 
 def test_fresh_forecast_is_not_stale(monkeypatch):
@@ -161,3 +172,100 @@ def test_the_next_minute_resets_the_count(monkeypatch):
 
     monkeypatch.setattr("src.api.now", lambda: time.time() + 60)
     assert client.get("/areas").status_code == 200
+
+
+@pytest.mark.parametrize("weeks_ahead", [1, 2, 4])
+def test_forecasts_returns_26_areas_matching_forecast_exactly(weeks_ahead):
+    batch = client.get(f"/forecasts?weeks_ahead={weeks_ahead}").json()
+    assert len(batch["areas"]) == 26
+    assert sorted(a["district"] for a in batch["areas"]) == [a["district"] for a in batch["areas"]]
+
+    for area in batch["areas"]:
+        single = client.get(f"/forecast/{area['district']}?weeks_ahead={weeks_ahead}").json()
+        assert area["forecast_cases"] == single["forecast_cases"]
+        assert area["cases_that_week"] == single["cases_that_week"]
+        assert batch["based_on_week"] == single["based_on_week"]
+        assert batch["model_version"] == single["model_version"]
+
+
+def test_forecasts_unsupported_horizon_returns_422():
+    assert client.get("/forecasts?weeks_ahead=3").status_code == 422
+
+
+def test_forecasts_raises_500_when_areas_disagree_on_week(monkeypatch):
+    def fake_forecast(district, weeks_ahead=1):
+        mismatched = district == "Colombo"
+        return Forecast(
+            district=district,
+            based_on_week="2026-01-12" if mismatched else "2026-01-05",
+            cases_that_week=10,
+            weeks_ahead=weeks_ahead,
+            forecast_week_starting="2026-01-19" if mismatched else "2026-01-12",
+            forecast_cases=5.0,
+            weeks_still_being_reported=4,
+            data_last_week="2026-01-12",
+            data_age_weeks=1,
+            stale=False,
+            warning=None,
+            model_version="test",
+        )
+
+    monkeypatch.setattr("src.api.forecast", fake_forecast)
+    response = client.get("/forecasts?weeks_ahead=1")
+    assert response.status_code == 500
+    assert "disagree" in response.json()["detail"].lower()
+    assert "Colombo" in response.json()["detail"]
+
+
+def test_home_page_returns_html_with_the_title():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "Dengue forecast map" in response.text
+
+
+def test_home_page_has_the_main_structural_elements():
+    response = client.get("/")
+    for element_id in ("status-strip", "tile-map", "side-panel"):
+        assert f'id="{element_id}"' in response.text
+
+
+def test_static_index_html_is_served():
+    assert client.get("/static/index.html").status_code == 200
+
+
+def test_app_js_builds_the_dom_safely():
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "innerHTML" not in script
+    assert "eval(" not in script
+
+
+def test_app_js_accuracy_note_matches_published_numbers():
+    """The dashboard's accuracy line must stay traceable to the official results record."""
+    with open(PROJECT_ROOT / "reports" / "horizons_summary.csv", newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    horizon_1 = next(row for row in rows if row["horizon"] == "1")
+    macro_mae = round(float(horizon_1["macro_model"]), 1)
+    lead_pct = round(float(horizon_1["lead_vs_best_pct"]), 1)
+
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert str(macro_mae) in script
+    assert str(lead_pct) in script
+
+
+def test_style_css_hides_elements_with_the_hidden_attribute():
+    """[hidden] must win over .error-state/.dashboard's own display:flex, or an empty error
+    box with Retry always shows and the dashboard shows empty while loading."""
+    stylesheet = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    assert re.search(r"\[hidden\]\s*{[^}]*display:\s*none", stylesheet)
+
+
+def test_home_page_is_never_rate_limited():
+    for _ in range(70):
+        assert client.get("/").status_code == 200
+
+
+def test_forecasts_is_still_rate_limited():
+    for _ in range(RATE_LIMIT):
+        client.get("/forecasts")
+    assert client.get("/forecasts").status_code == 429
