@@ -17,6 +17,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -197,7 +201,7 @@ a {
 
 .tile-map {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   grid-template-rows: repeat(9, minmax(48px, 1fr));
   gap: 4px;
   max-width: 560px;
@@ -346,5 +350,14 @@ a {
 
   .tile-map {
     max-width: none;
+  }
+
+  .tile {
+    padding: 0.1rem;
+  }
+
+  .tile .tile-name {
+    font-size: 0.62rem;
+    overflow-wrap: anywhere;
   }
 }

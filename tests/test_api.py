@@ -1,6 +1,7 @@
 """Tests for the forecast API."""
 
 import csv
+import re
 import time
 from datetime import date
 
@@ -250,6 +251,13 @@ def test_app_js_accuracy_note_matches_published_numbers():
     script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert str(macro_mae) in script
     assert str(lead_pct) in script
+
+
+def test_style_css_hides_elements_with_the_hidden_attribute():
+    """[hidden] must win over .error-state/.dashboard's own display:flex, or an empty error
+    box with Retry always shows and the dashboard shows empty while loading."""
+    stylesheet = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    assert re.search(r"\[hidden\]\s*{[^}]*display:\s*none", stylesheet)
 
 
 def test_home_page_is_never_rate_limited():

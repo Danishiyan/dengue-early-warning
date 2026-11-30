@@ -71,6 +71,10 @@ function resetState() {
   state.horizonErrors = {};
   state.horizonPending = { 1: true, 2: true, 4: true };
   state.selectedHorizon = 1;
+
+  for (const button of horizonToggle.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(Number(button.dataset.weeksAhead) === 1));
+  }
 }
 
 function clearChildren(element) {
