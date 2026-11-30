@@ -77,7 +77,7 @@ v1.2.0 adds 1-, 2- and 4-week-ahead forecasts. Each horizon is a **separate mode
 |---|---|---|---|---|---|---|
 | 1 | 11.34 | 10.60 | 10.60 | 0.05% | 2 of 5 | v1 |
 | 2 | 13.03 | 12.25 | 12.07 | 1.47% | 4 of 5 | v1 |
-| 4 | 17.07 | 15.35 | 15.00 | 2.30% | 2 of 5 | v1 |
+| 4 | 17.07 | 15.35 | 15.00 | 2.30% | 2 of 5 | v3a |
 
 Weather does not pass the pre-registered rule at any horizon. At 4 weeks the gain alone (2.30%) would clear the 2%
 bar, but only 2 of 5 years are better there, short of the 3-of-5 bar; both conditions are required.
@@ -145,6 +145,43 @@ same number of weeks in each test year.
   and opening a "Data source is late" GitHub issue when the newest week is too old.
 - **Rate limit:** 60 requests per minute per client IP (`rate_limit.per_minute`); `/health` and `/ready` are
   exempt.
+
+## v1.5.0: weather for the 4-week forecast
+Pre-registered: [docs/EXPERIMENT_PLAN.md](EXPERIMENT_PLAN.md) ("v1.4: weather follow-up"). Numbers from the CI
+`results` job (`reports/v14_final.csv`, `reports/v14_outbreak.csv`).
+
+**What v3a is.** Three 4-week weather blocks per area, added to the v1 case-history features: rain **sum** and
+mean temperature / mean humidity (`rain_b1..b3`, `temp_b1..b3`, `humidity_b1..b3`) over weeks 0–3, 4–7 and 8–11
+before the forecast week. A second variant, B (= A plus each rain block's deviation from that area's own normal
+for the same weeks of the year, computed on training years only), was evaluated alongside it but is not served
+anywhere — see **Decision** below.
+
+**Pre-registered rule:** adopt the better variant at a horizon only if its average MAE on 2021–2025 is at least
+2% lower than v1 **and** lower in at least 3 of the 5 test years, both at full precision (no rounding).
+
+**Final test** (run once, per horizon, on the variant each horizon's validation step chose):
+
+| Weeks ahead | Variant | MAE | v1 MAE | Gain | Years better (of 5) | Passes |
+|---|---|---|---|---|---|---|
+| 1 | B | 10.4923 | 10.6020 | 1.035% | 4 | FAIL |
+| 2 | A | 12.0102 | 12.2488 | 1.948% | 4 | FAIL (not rounded up — 1.948% < 2%) |
+| 4 | A | 15.0011 | 15.3515 | 2.283% | 4 | PASS |
+
+**Outbreak-week MAE** (report only, not part of the adoption rule) at 4 weeks: 44.03 → 39.71 (−9.8%).
+
+**Decision:** the 4-week forecast now serves v3a (variant A); 1 and 2 weeks stay on v1, case-history only.
+Variant B (rain anomalies) was evaluated at every horizon but never selected over variant A
+(`reports/v14_selection.csv`) and is not served at any horizon.
+
+**Caveats:**
+- The 2016–2020 validation mean is dominated by the 2017 epidemic year (around 58% of the five years' summed
+  MAE), so the A-vs-B selection was effectively decided mostly by that one year.
+- 2021–2025 were already used in earlier model versions (baseline and v1.2/v1.3 evaluations), so this is a
+  one-time test of the v1.4 variants against those years, not an independent held-out test.
+- The final test ran once inside normal CI by mistake (CI run 46284769469), before a review caught that normal
+  CI would rerun it on every later push; it was removed from normal CI immediately afterward and has not been
+  rerun since. The result is accepted and disclosed rather than discarded — see docs/EXPERIMENT_PLAN.md
+  ("Final test record").
 
 ## Fairness and risk
 - **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Weather was tested at every horizon but never adopted (see **Weather experiment** and **Forecast horizons** above), so this is not mitigated; users in these areas should rely on the baseline or other signals.

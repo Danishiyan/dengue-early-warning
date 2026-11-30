@@ -5,9 +5,18 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.5.0] - YYYY-MM-DD
 ### Added
-- Weather block features (v1.4 variant A), not used by served models.
-- Rain anomaly features (v1.4 variant B), computed per CV fold from training years only (leave-one-year-out for training rows); missing weather weeks filled with NaN and logged.
+- Weather block features (v1.4 variant A); the 4-week forecast now uses them (`v3a`). Rain anomaly
+  features (v1.4 variant B) were evaluated but are not served, computed per CV fold from training
+  years only (leave-one-year-out for training rows); missing weather weeks filled with NaN and logged.
+### Changed
+- Horizons summary (`reports/horizons_summary.csv`) scores the feature set actually served per
+  horizon, not just v1 vs v2; new `served` column.
+### Fixed
+- The v1.4 validation-year lock raises `ValueError` instead of using `assert` (asserts are
+  skipped under `python -O`, which would have silently turned the lock off).
 
 ## [1.4.0] - 2026-11-30
 ### Added

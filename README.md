@@ -35,7 +35,10 @@ CI environment, chosen to match production (see **Engineering highlights** below
 |---|---|---|---|
 | 1 | 10.60 | 11.34 | 6.5% |
 | 2 | 12.25 | 13.03 | 6.0% |
-| 4 | 15.35 | 17.07 | 10.1% |
+| 4 | 15.00 | 17.07 | 12.1% |
+
+4-week forecast uses weather (v1.5): pre-registered test passed — 2.28% better than v1 on 2021–2025, better
+in 4 of 5 years. 1 and 2 weeks failed the test and stay case-history only. Details: docs/MODEL_CARD.md.
 
 Better than the baseline in 22 of 26 areas in 2025.
 
@@ -142,7 +145,7 @@ reports/  # charts and published results (CI-generated)
 - [Changelog](CHANGELOG.md)
 
 ## Roadmap
-- v1.5: weather follow-up release (4-week weather blocks passed a pre-registered test)
+- v1.5: weather follow-up release (4-week weather blocks passed a pre-registered test) — ready, released after the hackathon
 - v1.6: prediction intervals, not just point forecasts
 - v1.7: an alert level (low/medium/high), backtested against past outbreaks
 
