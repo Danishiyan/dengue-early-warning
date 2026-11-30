@@ -1,11 +1,11 @@
 """v1.4 weather follow-up: validation-year selection (piece 3) and the one final test (piece 4).
 
 See docs/EXPERIMENT_PLAN.md "v1.4" and its addenda: selection compares A and B on validation
-years 2016-2020 only (select_variant asserts validation_years equals exactly that list, so this
-module can never evaluate v3a/v3b on 2021-2025, or on a partial or substituted set of years, by
-accident). final_test is the only function allowed to use 2021-2025, and it has already run
-exactly once (docs/EXPERIMENT_PLAN.md, "Final test record") -- it must never run again, and the
-CLI's `final` subcommand (manual reproduction only) is not called by CI.
+years 2016-2020 only (select_variant raises ValueError if validation_years is not exactly that
+list, so this module can never evaluate v3a/v3b on 2021-2025, or on a partial or substituted set
+of years, by accident). final_test is the only function allowed to use 2021-2025, and it has
+already run exactly once (docs/EXPERIMENT_PLAN.md, "Final test record") -- it must never run
+again, and the CLI's `final` subcommand (manual reproduction only) is not called by CI.
 """
 
 import argparse
@@ -41,10 +41,11 @@ def pick_variant(mean_a: float, mean_b: float) -> str:
 
 def select_variant(horizon: int, validation_years: list[int] = VALIDATION_YEARS) -> dict:
     """Compare v3a and v3b on validation_years; B wins only if strictly lower, else A."""
-    assert validation_years == VALIDATION_YEARS, (
-        f"select_variant must use exactly the pre-registered validation years "
-        f"{VALIDATION_YEARS} (2021-2025 is reserved for the final test), got {validation_years}"
-    )
+    if validation_years != VALIDATION_YEARS:
+        raise ValueError(
+            f"select_variant must use exactly the pre-registered validation years "
+            f"{VALIDATION_YEARS} (2021-2025 is reserved for the final test), got {validation_years}"
+        )
 
     data = load_training_data(horizon)
     results_a = cross_validate(data, FEATURE_SETS["v3a"], test_years=validation_years)
@@ -56,10 +57,11 @@ def select_variant(horizon: int, validation_years: list[int] = VALIDATION_YEARS)
     )
 
     for results, label in [(results_a, "A"), (results_b, "B")]:
-        assert np.isfinite(results["model"]).all(), (
-            f"variant {label} produced a non-finite MAE for horizon {horizon}: "
-            f"{results['model'].to_dict()}"
-        )
+        if not np.isfinite(results["model"]).all():
+            raise ValueError(
+                f"variant {label} produced a non-finite MAE for horizon {horizon}: "
+                f"{results['model'].to_dict()}"
+            )
 
     mean_a = results_a["model"].mean()
     mean_b = results_b["model"].mean()
@@ -122,9 +124,9 @@ def outbreak_mae_by_year(
 def final_test(horizon: int) -> dict:
     """The ONE final test of the piece-3-chosen variant against v1, on 2021-2025.
 
-    This is the only function in this module that touches 2021-2025 (select_variant's assert
-    guards against it everywhere else). The variant is read from reports/v14_selection.csv, not
-    re-decided here. Also reports outbreak-week MAE for the same two models; it does not affect
+    This is the only function in this module that touches 2021-2025 (select_variant's ValueError
+    check guards against it everywhere else). The variant is read from reports/v14_selection.csv,
+    not re-decided here. Also reports outbreak-week MAE for the same two models; it does not affect
     `passes`, which uses only the pre-registered weather_wins rule (min_gain 0.02,
     min_years_better 3) from configs/config.yaml.
     """

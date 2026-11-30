@@ -27,12 +27,12 @@ def test_a_is_chosen_when_lower():
 
 
 def test_select_variant_rejects_a_final_test_year():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="pre-registered validation years"):
         select_variant(1, validation_years=[2021])
 
 
 def test_select_variant_rejects_a_partial_year_list():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="pre-registered validation years"):
         select_variant(1, validation_years=[2019])
 
 
@@ -45,7 +45,7 @@ def test_select_variant_rejects_non_finite_mae(monkeypatch):
     monkeypatch.setattr("src.weather_followup.cross_validate", fake_cross_validate)
     monkeypatch.setattr("src.weather_followup.load_training_data", lambda h: pd.DataFrame())
 
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="non-finite MAE"):
         select_variant(1)
 
 
