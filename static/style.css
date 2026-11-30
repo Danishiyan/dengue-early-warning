@@ -359,5 +359,6 @@ a {
   .tile .tile-name {
     font-size: 0.62rem;
     overflow-wrap: anywhere;
+    hyphens: auto;
   }
 }
