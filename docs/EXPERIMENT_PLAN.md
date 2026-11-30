@@ -101,7 +101,8 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
   numbers were not used (non-canonical environment). No rerun after the results.
 - Results: 1 week B 1.035% gain, 4/5 years -> fail; 2 weeks A 1.948%, 4/5 -> fail (not rounded); 4 weeks A
   2.283%, 4/5 -> PASS. Outbreak-week MAE at 4 weeks: 44.03 -> 39.71 (report only).
-- Decision per the pre-registered rule: v1.4.0 serves v3a at 4 weeks; 1 and 2 weeks stay v1.
+- Decision per the pre-registered rule: v1.5.0 serves v3a at 4 weeks; 1 and 2 weeks stay v1 (v1.4.0 had
+  already shipped the tile-map dashboard by the time this was released, so the weather decision ships as v1.5.0).
 - Caveats: 2.28% is close to the 2% bar; one run, one dataset; 2021-2025 was used in earlier evaluations and the
   v1.4 idea came from them, so this is a one-time test of the v1.4 variants, not an independent test; backtest
   uses reanalysis weather.
