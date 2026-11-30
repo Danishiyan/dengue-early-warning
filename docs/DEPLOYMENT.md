@@ -22,6 +22,9 @@ reporting gap over 9 days) and fails CI if anything is wrong; if the newest week
 `freshness.max_data_age_weeks`, it opens or updates a "Data source is late" GitHub issue instead. Scheduled workflows
 only run from the default branch, so this runs every Monday from main.
 
+## Mobile view
+![Dashboard on a 390px-wide phone screen](../reports/figures/13_dashboard_mobile.png)
+
 ## Docker image
 - Base image `python:3.12-slim`, runtime packages only (`requirements.txt`), runs as a non-root user.
 - Image size: ~865 MB (mostly pandas, scikit-learn, scipy and matplotlib).

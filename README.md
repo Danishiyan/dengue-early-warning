@@ -17,7 +17,8 @@ temperature with a delay of a few weeks, so earlier forecasts give health teams 
 API docs: [/docs](https://dengue-early-warning-lwgf.onrender.com/docs) (first request after a quiet period can
 take ~50 s while the free server wakes up).
 
-![Live demo: calling the forecast API on Render](reports/figures/10_live_demo.gif)
+![Live dashboard: dengue forecast map for 26 Sri Lankan health areas](reports/figures/12_dashboard_desktop.png)
+Live data, 30 Nov 2026 — source data ends 7 Sep 2026, so forecasts are marked stale.
 
 ## What it does
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports.
@@ -86,6 +87,8 @@ curl http://localhost:8000/forecast/colombo
 ```
 
 ### API example
+![Live demo: calling the forecast API on Render](reports/figures/10_live_demo.gif)
+
 | Endpoint | Returns |
 |---|---|
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
