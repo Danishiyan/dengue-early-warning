@@ -7,8 +7,10 @@ from src.experiment import (
     macro_mae,
     outbreak_threshold,
     pick_best_baseline,
+    score_horizon,
     weather_wins,
 )
+from src.train import FEATURE_SETS
 
 
 def test_log_results_creates_one_run_per_method(tmp_path):
@@ -82,6 +84,91 @@ def test_macro_mae_gives_each_area_equal_weight():
         }
     )
     assert macro_mae(test, "pred") == 5.0
+
+
+def test_score_horizon_served_column_follows_serve_config(monkeypatch):
+    """The summary must score what is served (configs/config.yaml model.serve), not just v1 vs v2:
+    the old `chosen` rule would publish v1's MAE for a horizon that actually serves a v1.4
+    variant (e.g. v3a)."""
+    years = pd.Index([2021, 2022, 2023, 2024, 2025], name="test_year")
+
+    def fake_cross_validate(data, features, fold_transform=None, test_years=None):
+        # v3a scores far lower than v1/v2, so the summary can only reflect it if "served"
+        # really drives served_mae/lead_vs_best_pct, not the old v1-vs-v2 rule.
+        model_mae = 2.0 if features == FEATURE_SETS["v3a"] else 10.0
+        return pd.DataFrame({"baseline_last_week": 20.0, "model": model_mae}, index=years)
+
+    def fake_baseline_mae_by_year(data, horizon):
+        return pd.DataFrame(
+            {"persistence": 20.0, "rolling_level": 20.0, "seasonal_naive": 20.0}, index=years
+        )
+
+    def fake_extra_metrics_by_year(data, features, horizon):
+        return pd.DataFrame(
+            {
+                "macro_model": 2.0,
+                "macro_persistence": 20.0,
+                "outbreak_mae_model": 2.0,
+                "outbreak_mae_persistence": 20.0,
+                "outbreak_weeks": 1,
+            },
+            index=years,
+        )
+
+    monkeypatch.setattr("src.experiment.SERVE", {4: "v3a"})
+    monkeypatch.setattr("src.experiment.load_training_data", lambda h: pd.DataFrame())
+    monkeypatch.setattr("src.experiment.cross_validate", fake_cross_validate)
+    monkeypatch.setattr("src.experiment.baseline_mae_by_year", fake_baseline_mae_by_year)
+    monkeypatch.setattr("src.experiment.extra_metrics_by_year", fake_extra_metrics_by_year)
+    monkeypatch.setattr("src.experiment.log_results", lambda *a, **k: {})
+
+    table, summary_row, extra = score_horizon(4, store={"tracking_uri": "", "artifact_dir": ""})
+
+    assert summary_row["served"] == "v3a"
+    assert "v3a" in table.columns
+    assert summary_row["v1"] == 10.0  # v1/v2 columns unaffected, kept for continuity
+    assert summary_row["lead_vs_best_pct"] == (1 - 2.0 / 20.0) * 100
+    assert summary_row["beats_baseline"] is True
+    assert summary_row["beats_best_baseline"] is True
+
+
+def test_score_horizon_scores_v1_when_served(monkeypatch):
+    """A horizon still served by v1 keeps scoring v1, not a variant that happens to be lower."""
+    years = pd.Index([2021, 2022, 2023, 2024, 2025], name="test_year")
+
+    def fake_cross_validate(data, features, fold_transform=None, test_years=None):
+        model_mae = 2.0 if features == FEATURE_SETS["v3a"] else 10.0
+        return pd.DataFrame({"baseline_last_week": 20.0, "model": model_mae}, index=years)
+
+    def fake_baseline_mae_by_year(data, horizon):
+        return pd.DataFrame(
+            {"persistence": 20.0, "rolling_level": 20.0, "seasonal_naive": 20.0}, index=years
+        )
+
+    def fake_extra_metrics_by_year(data, features, horizon):
+        return pd.DataFrame(
+            {
+                "macro_model": 10.0,
+                "macro_persistence": 20.0,
+                "outbreak_mae_model": 10.0,
+                "outbreak_mae_persistence": 20.0,
+                "outbreak_weeks": 1,
+            },
+            index=years,
+        )
+
+    monkeypatch.setattr("src.experiment.SERVE", {1: "v1"})
+    monkeypatch.setattr("src.experiment.load_training_data", lambda h: pd.DataFrame())
+    monkeypatch.setattr("src.experiment.cross_validate", fake_cross_validate)
+    monkeypatch.setattr("src.experiment.baseline_mae_by_year", fake_baseline_mae_by_year)
+    monkeypatch.setattr("src.experiment.extra_metrics_by_year", fake_extra_metrics_by_year)
+    monkeypatch.setattr("src.experiment.log_results", lambda *a, **k: {})
+
+    table, summary_row, extra = score_horizon(1, store={"tracking_uri": "", "artifact_dir": ""})
+
+    assert summary_row["served"] == "v1"
+    assert "v3a" not in table.columns
+    assert summary_row["lead_vs_best_pct"] == (1 - 10.0 / 20.0) * 100
 
 
 def test_outbreak_threshold_uses_training_rows_only():
