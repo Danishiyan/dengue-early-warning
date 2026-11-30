@@ -2,9 +2,66 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dengue forecast map · Sri Lanka</title>
+<link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<p>Dashboard coming soon — see <a href="/docs">/docs</a> for the API in the meantime.</p>
+<header class="page-header">
+  <div class="header-text">
+    <h1>Dengue forecast map · Sri Lanka</h1>
+    <p class="subtitle">Forecasts for 26 health areas, 1, 2 or 4 weeks ahead</p>
+  </div>
+  <nav class="header-links" aria-label="Project links">
+    <a href="https://github.com/Danishiyan/dengue-early-warning#readme" target="_blank" rel="noopener">How it works</a>
+    <a href="https://github.com/Danishiyan/dengue-early-warning/blob/main/docs/MODEL_CARD.md" target="_blank" rel="noopener">Model card</a>
+    <a href="/docs">API docs</a>
+    <a href="https://github.com/Danishiyan/dengue-early-warning" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+</header>
+
+<section id="status-strip" class="status-strip" aria-label="API status">
+  <p class="loading-message">Waking up the free server, this can take up to a minute…</p>
+</section>
+
+<div id="error-state" class="error-state" hidden>
+  <div id="error-messages" class="error-messages"></div>
+  <button type="button" id="retry-button">Retry</button>
+</div>
+
+<div id="warning-banner" class="warning-banner" hidden></div>
+
+<main id="dashboard" class="dashboard" hidden>
+  <section class="map-section" aria-label="Forecast map">
+    <div class="horizon-toggle" id="horizon-toggle" role="group" aria-label="Forecast horizon">
+      <button type="button" data-weeks-ahead="1" aria-pressed="true">+1 week</button>
+      <button type="button" data-weeks-ahead="2" aria-pressed="false">+2 weeks</button>
+      <button type="button" data-weeks-ahead="4" aria-pressed="false">+4 weeks</button>
+    </div>
+
+    <div id="tile-map" class="tile-map" role="group" aria-label="Health areas"></div>
+
+    <ul class="legend" aria-label="Forecast colour legend">
+      <li><span class="legend-swatch legend-0"></span>&lt; 20 cases</li>
+      <li><span class="legend-swatch legend-1"></span>20–100 cases</li>
+      <li><span class="legend-swatch legend-2"></span>100–300 cases</li>
+      <li><span class="legend-swatch legend-3"></span>300+ cases</li>
+    </ul>
+  </section>
+
+  <aside id="side-panel" class="side-panel" aria-label="Selected area detail"></aside>
+</main>
+
+<footer class="page-footer">
+  <p>
+    Data: Epidemiology Unit, Ministry of Health, Sri Lanka, via
+    <a href="https://github.com/thiyangt/denguedatahub" target="_blank" rel="noopener">denguedatahub</a>;
+    weather via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+    (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
+  </p>
+  <p>Built by Danishiyan G.J</p>
+</footer>
+
+<script src="/static/app.js"></script>
 </body>
 </html>
