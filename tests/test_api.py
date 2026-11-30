@@ -87,6 +87,12 @@ def test_forecast_four_weeks_ahead():
     assert body["forecast_cases"] >= 0
 
 
+def test_forecast_four_weeks_ahead_serves_the_v14_weather_variant():
+    """configs/config.yaml model.serve.4 is v3a (v1.4 final test passed, see EXPERIMENT_PLAN.md)."""
+    body = client.get("/forecast/colombo?weeks_ahead=4").json()
+    assert "v3a" in body["model_version"]
+
+
 def test_unsupported_horizon_returns_422():
     assert client.get("/forecast/colombo?weeks_ahead=3").status_code == 422
 
