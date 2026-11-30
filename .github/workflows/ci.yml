@@ -89,8 +89,10 @@ jobs:
             sleep 1
           done
           curl -fs http://localhost:8080/health
+          curl -fs http://localhost:8080/
           curl -fs http://localhost:8080/forecast/Colombo
           curl -fs "http://localhost:8080/forecast/Colombo?weeks_ahead=4"
+          curl -fs "http://localhost:8080/forecasts?weeks_ahead=4"
       - name: Show container logs if the smoke test failed
         if: failure()
         run: docker logs api

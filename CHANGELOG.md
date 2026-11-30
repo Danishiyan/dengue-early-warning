@@ -9,6 +9,15 @@ All notable changes to this project are listed here. The format follows
 - Weather block features (v1.4 variant A), not used by served models.
 - Rain anomaly features (v1.4 variant B), computed per CV fold from training years only (leave-one-year-out for training rows); missing weather weeks filled with NaN and logged.
 
+## [1.4.0] - 2026-11-30
+### Added
+- GET /forecasts batch endpoint (all areas in one call).
+- Interactive tile-map dashboard at /.
+- CI smoke test of the home page (/).
+### Fixed
+- GET /forecasts checks that every area agrees on `based_on_week` and `forecast_week_starting`
+  before returning, raising a 500 with a clear message if they disagree.
+
 ## [1.3.0] - 2026-11-29
 ### Added
 - API: data freshness — forecasts return `data_last_week`, `data_age_weeks`, `stale` and `warning`; a forecast is
