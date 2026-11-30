@@ -258,6 +258,31 @@ def forecasts(
     districts = sorted(load_latest_rows()["district"].astype(str))
     per_area = [forecast(district, weeks_ahead) for district in districts]
     first = per_area[0]
+    for area in per_area:
+        if (
+            area.based_on_week != first.based_on_week
+            or area.forecast_week_starting != first.forecast_week_starting
+        ):
+            logger.error(
+                "Areas disagree on forecast week for weeks_ahead=%s: %s is based on %s "
+                "(forecast week %s) but %s is based on %s (forecast week %s)",
+                weeks_ahead,
+                first.district,
+                first.based_on_week,
+                first.forecast_week_starting,
+                area.district,
+                area.based_on_week,
+                area.forecast_week_starting,
+            )
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    f"Areas disagree on forecast week: {first.district} is based on "
+                    f"{first.based_on_week} (forecast week {first.forecast_week_starting}) but "
+                    f"{area.district} is based on {area.based_on_week} "
+                    f"(forecast week {area.forecast_week_starting})"
+                ),
+            )
 
     return ForecastsResponse(
         weeks_ahead=first.weeks_ahead,

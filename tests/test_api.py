@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from src.api import RATE_LIMIT, app, data_last_week, forecast_week, reset_rate_limit
+from src.api import RATE_LIMIT, Forecast, app, data_last_week, forecast_week, reset_rate_limit
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
@@ -179,6 +179,31 @@ def test_forecasts_returns_26_areas_matching_forecast_exactly(weeks_ahead):
 
 def test_forecasts_unsupported_horizon_returns_422():
     assert client.get("/forecasts?weeks_ahead=3").status_code == 422
+
+
+def test_forecasts_raises_500_when_areas_disagree_on_week(monkeypatch):
+    def fake_forecast(district, weeks_ahead=1):
+        mismatched = district == "Colombo"
+        return Forecast(
+            district=district,
+            based_on_week="2026-01-12" if mismatched else "2026-01-05",
+            cases_that_week=10,
+            weeks_ahead=weeks_ahead,
+            forecast_week_starting="2026-01-19" if mismatched else "2026-01-12",
+            forecast_cases=5.0,
+            weeks_still_being_reported=4,
+            data_last_week="2026-01-12",
+            data_age_weeks=1,
+            stale=False,
+            warning=None,
+            model_version="test",
+        )
+
+    monkeypatch.setattr("src.api.forecast", fake_forecast)
+    response = client.get("/forecasts?weeks_ahead=1")
+    assert response.status_code == 500
+    assert "disagree" in response.json()["detail"].lower()
+    assert "Colombo" in response.json()["detail"]
 
 
 def test_home_page_returns_html_with_the_title():
