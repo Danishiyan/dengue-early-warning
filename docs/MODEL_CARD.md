@@ -77,10 +77,13 @@ v1.2.0 adds 1-, 2- and 4-week-ahead forecasts. Each horizon is a **separate mode
 |---|---|---|---|---|---|---|
 | 1 | 11.34 | 10.60 | 10.60 | 0.05% | 2 of 5 | v1 |
 | 2 | 13.03 | 12.25 | 12.07 | 1.47% | 4 of 5 | v1 |
-| 4 | 17.07 | 15.35 | 15.00 | 2.30% | 2 of 5 | v3a |
+| 4 | 17.07 | 15.35 | 15.00 | 2.30% | 2 of 5 | v1 |
 
-Weather does not pass the pre-registered rule at any horizon. At 4 weeks the gain alone (2.30%) would clear the 2%
-bar, but only 2 of 5 years are better there, short of the 3-of-5 bar; both conditions are required.
+(The "Served" column records the v1.2 decision. Since v1.5.0 the 4-week forecast serves v3a — see **v1.5.0: weather for the 4-week forecast**.)
+
+The v1.2 weather features (v2) do not pass the pre-registered rule at any horizon. At 4 weeks the gain alone (2.30%) would clear the 2%
+bar, but only 2 of 5 years are better there, short of the 3-of-5 bar; both conditions are required. v1.5.0 later
+adopted different weather features (v3a, 4-week blocks) at 4 weeks — see **v1.5.0: weather for the 4-week forecast**.
 
 ### Correction (v1.2.1)
 Two issues were found in the first cross-validation. (1) A leak let the last 1–4 weeks of each training year train
@@ -184,13 +187,13 @@ Variant B (rain anomalies) was evaluated at every horizon but never selected ove
   ("Final test record").
 
 ## Fairness and risk
-- **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Weather was tested at every horizon but never adopted (see **Weather experiment** and **Forecast horizons** above), so this is not mitigated; users in these areas should rely on the baseline or other signals.
+- **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Since v1.5.0 weather is used only at 4 weeks; the 1- and 2-week forecasts remain case-history only, so this weakness is not mitigated at those horizons. Per-area results for the v1.5.0 4-week model have not been measured, so no improvement in these areas is claimed; users there should rely on the baseline or other signals as well.
 - **Outbreak years.** The model's advantage over the baseline is smallest in 2023, the biggest outbreak year (18.04 → 17.87, less than a 1% edge, versus 6.5% on average). Case history alone may not scale to an outbreak bigger than any seen so far.
 - **Reporting quality.** The newest 4 weeks are still being reported, so the API forecasts from each area's latest fully reported week (`based_on_week`) and says how many weeks are pending (`weeks_still_being_reported`). Because of this delay, the forecast is for a week that has usually already started.
 - No personal data is used; all data is aggregated counts per area and week.
 
 ## Limitations and next steps
-- Weather does not pass the rule at any horizon; the canonical CI numbers are decisive (largest gain 2.30% at 4
+- The v1.2 weather features did not pass the rule at any horizon (v1.5.0 later adopted different weather features at 4 weeks); for v1.2 the canonical CI numbers are decisive (largest gain 2.30% at 4
   weeks, but only 2 of 5 years, against a 2%-and-3-of-5 bar). Three cross-validation issues (a leak, a rounding
   assumption, then early-stopping variance amplifying a cross-platform floating-point difference) each flipped
   the 4-week decision in turn before landing here — see **Correction (v1.2.1)** and **Correction (v1.2.2)** above.
@@ -201,15 +204,17 @@ Variant B (rain anomalies) was evaluated at every horizon but never selected ove
 - At 4 weeks most models use all 100 trees, so more trees might help; not tuned yet.
 - Before v1.2.0 the final model also trained on 26 rows (week of 2026-08-10) whose target week was still being reported. Fixed; cross-validation results are unchanged because those rows are from 2026.
 - **Forecast paths may not be smooth.** Each horizon (1, 2, 4 weeks) has its own model trained separately (direct strategy), so the three forecasts for one area do not have to line up. Example (week of 2026-08-10, local run): Kandy 209.4 → 165.3 → 206.5. Read each forecast on its own, not as a trend line.
-- **Point forecasts only.** The API returns one number without an uncertainty range. Typical error grows with the horizon (average MAE 10.60 at 1 week, 12.25 at 2 weeks, 15.35 at 4 weeks).
+- **Point forecasts only.** The API returns one number without an uncertainty range. Typical error grows with the horizon (average MAE 10.60 at 1 week, 12.25 at 2 weeks, 15.00 at 4 weeks since v1.5.0; 15.35 before).
 - **Retrained at every build.** The Docker build downloads the latest data and retrains, so forecasts can shift slightly between deployments (seen: up to about 2.4% for the 4-week Colombo forecast, likely from platform differences and updated weather data).
 - **Per-area win counts are sensitive to small changes** (the CV fix flipped 2 of 26 areas; the early-stopping fix flipped one more, Hambanthota, from a tie to a win).
 - **Years-better is decided on MAE at full precision; rounding to 0.1 cases first changes the count at 1 and 2 weeks** (fixed before the results; `reports/horizons_summary.csv` keeps both).
-- **Outbreak weeks are the weak point.** The model's lead over persistence on outbreak weeks is only +2.2% / −4.7% /
-  +1.4% at 1 / 2 / 4 weeks (see **Horizon-aligned baselines and outbreak weeks (v1.3)** above) — much smaller than
-  its 6.5% / 6.0% / 10.1% overall lead, and behind persistence at 2 weeks. The model's advantage comes mostly from
-  ordinary weeks, which is exactly backwards for an early-warning tool. Planned: prediction intervals, an alert-level
-  backtest, and the v1.4 weather follow-up, aimed specifically at outbreak weeks.
+- **Outbreak weeks are the weak point at 1 and 2 weeks.** The served models' lead over persistence on outbreak weeks
+  is +2.2% / −4.7% / +11.0% at 1 / 2 / 4 weeks, against an overall lead of 6.5% / 6.0% / 12.1%
+  (`reports/horizons_summary.csv`). At 1 and 2 weeks the advantage comes mostly from ordinary weeks, and the model is
+  behind persistence on outbreak weeks at 2 weeks — backwards for an early-warning tool. At 4 weeks the v1.5.0 weather
+  model (v3a) improved outbreak-week MAE from 44.03 to 39.71 (v1 was +1.4% ahead of persistence there; see
+  **Horizon-aligned baselines and outbreak weeks (v1.3)** and **v1.5.0**). Planned: prediction intervals and an
+  alert-level backtest.
 - **`seasonal_naive_h{h}` is an approximation.** It is built as "52 − h rows back" in the same area, not "52 − h
   calendar weeks back"; these differ whenever a 53rd ISO week or an irregular reporting gap falls inside that span.
   On the real data this affects 5.57% / 5.69% / 5.91% of its non-missing rows at 1 / 2 / 4 weeks (mostly off by 2
