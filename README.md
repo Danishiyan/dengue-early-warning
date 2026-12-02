@@ -151,7 +151,7 @@ reports/  # charts and published results (CI-generated)
 
 ## Roadmap
 - v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — in review; release planned after the hackathon
-- v1.6: prediction intervals — raw and calibrated ranges evaluated locally; coverage remains unstable across years/areas, so adoption is deferred. [Plan](docs/INTERVAL_PLAN.md) · [diagnostic results](docs/INTERVAL_VALIDATION.md). API still returns point forecasts only.
+- v1.6: prediction intervals — initial raw/static/rolling calibration experiments complete locally; all horizons fail the predefined rolling screen, so intervals remain unadopted. [Plan](docs/INTERVAL_PLAN.md) · [diagnostic results](docs/INTERVAL_VALIDATION.md). API still returns point forecasts only.
 - v1.7: an alert level (low/medium/high), backtested against past outbreaks
 
 ## Licence

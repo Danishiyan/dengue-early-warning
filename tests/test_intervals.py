@@ -164,3 +164,109 @@ def test_calibrated_validation_fits_once_and_never_uses_calibration_labels(monke
     assert first.coverage == 0
     assert first.mean_width == 5
     assert len(summary) == 15 and len(areas) == 15
+
+
+def test_rolling_uses_only_available_labels_and_expires_old_scores():
+    issue = pd.Timestamp("2020-08-01")
+    history = pd.DataFrame(
+        {
+            "available_at": [issue - pd.Timedelta(days=d) for d in [183, 182, 3, 2, 1, 0, -1]],
+            "target": [999, 1, 2, 3, 4, 999, 999],
+            "lower": 0.0,
+            "upper": 0.0,
+        }
+    )
+    margin, count = intervals.rolling_margins(history, pd.Series([issue]))
+    assert margin.tolist() == [4.0] and count.tolist() == [4]
+    changed = history.copy()
+    changed.loc[changed.available_at >= issue, "target"] = 1e8
+    changed.loc[changed.available_at < issue - pd.Timedelta(days=182), "target"] = 1e8
+    later_margin, _ = intervals.rolling_margins(changed, pd.Series([issue]))
+    np.testing.assert_array_equal(margin, later_margin)
+
+
+def test_rolling_target_enters_only_after_reporting_delay():
+    issue = pd.Timestamp("2020-08-01")
+    history = pd.DataFrame(
+        {
+            "available_at": [issue - pd.Timedelta(days=1)] * 4 + [issue],
+            "target": [0.0] * 4 + [100.0],
+            "lower": 0.0,
+            "upper": 0.0,
+        }
+    )
+    margins, counts = intervals.rolling_margins(
+        history, pd.Series([issue, issue + pd.Timedelta(days=1)])
+    )
+    assert margins.tolist() == [0.0, 100.0]
+    assert counts.tolist() == [4, 5]
+
+
+def test_rolling_fails_with_too_few_mature_labels():
+    history = pd.DataFrame(
+        {
+            "available_at": pd.to_datetime(["2020-01-01"]),
+            "target": [1.0],
+            "lower": [0.0],
+            "upper": [2.0],
+        }
+    )
+    with pytest.raises(ValueError, match="Too few available"):
+        intervals.rolling_margins(history, pd.Series(pd.to_datetime(["2020-01-02"])))
+
+
+def screening_tables():
+    summary, areas = [], []
+    for horizon in [1, 2, 4]:
+        for year in intervals.VALIDATION_YEARS:
+            for method in ["quantile", "rolling"]:
+                summary.append(
+                    dict(
+                        horizon=horizon,
+                        year=year,
+                        method=method,
+                        coverage=0.8,
+                        mean_width=10.0,
+                        interval_score=12.0,
+                        outbreak_coverage=0.7,
+                    )
+                )
+            areas.append(
+                dict(horizon=horizon, year=year, method="rolling", district="A", coverage=0.8)
+            )
+    return pd.DataFrame(summary), pd.DataFrame(areas)
+
+
+def test_screen_requires_all_criteria_even_if_mean_coverage_passes():
+    summary, areas = screening_tables()
+    assert intervals.screen_rolling(summary, areas).candidate.all()
+    summary.loc[
+        (summary.horizon == 4) & (summary.method == "rolling") & (summary.year == 2017), "coverage"
+    ] = 0.6
+    decision = intervals.screen_rolling(summary, areas).set_index("horizon").loc[4]
+    assert not decision.candidate and not decision.year_coverage_ok
+
+
+def test_screen_rejects_empty_outbreaks_and_wide_ranges():
+    summary, areas = screening_tables()
+    summary.loc[(summary.horizon == 1) & (summary.method == "rolling"), "outbreak_coverage"] = (
+        np.nan
+    )
+    summary.loc[(summary.horizon == 2) & (summary.method == "rolling"), "mean_width"] = 16.0
+    result = intervals.screen_rolling(summary, areas).set_index("horizon")
+    assert not result.loc[1, "outbreak_coverage_ok"]
+    assert not result.loc[2, "width_ok"]
+    assert result.loc[4, "candidate"]
+
+
+def test_screen_rejects_incomplete_area_years():
+    summary, areas = screening_tables()
+    with pytest.raises(ValueError, match="every validation year for each area"):
+        intervals.screen_rolling(summary, areas.iloc[1:])
+
+
+def test_screen_rejects_nonfinite_year_metrics():
+    summary, areas = screening_tables()
+    summary.loc[0, "coverage"] = np.nan
+    with pytest.raises(ValueError, match="finite result"):
+        intervals.screen_rolling(summary, areas)

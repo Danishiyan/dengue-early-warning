@@ -71,7 +71,62 @@ def calibration_split(train, year):
     return fit, calibration
 
 
-def validate_horizon(data, horizon, years=VALIDATION_YEARS, calibrate=False):
+def rolling_margins(history, issue_times):
+    """Use only matured labels from the preceding 182 days, pooled across areas."""
+    margins, counts = [], []
+    if history["available_at"].isna().any() or pd.isna(issue_times).any():
+        raise ValueError("Calibration availability and issue dates must be present")
+    for issue in issue_times:
+        eligible = history[
+            (history["available_at"] < issue)
+            & (history["available_at"] >= issue - pd.Timedelta(days=182))
+        ]
+        if len(eligible) < 4:
+            raise ValueError("Too few available rolling calibration observations")
+        margins.append(calibration_margin(eligible["target"], eligible["lower"], eligible["upper"]))
+        counts.append(len(eligible))
+    return np.asarray(margins), np.asarray(counts)
+
+
+def screen_rolling(summary, areas):
+    """Apply the fixed engineering screen; this never authorizes adoption."""
+    decisions = []
+    for horizon in HORIZONS:
+        rolling = summary[(summary.horizon == horizon) & (summary.method == "rolling")]
+        raw = summary[(summary.horizon == horizon) & (summary.method == "quantile")]
+        per_area = areas[(areas.horizon == horizon) & (areas.method == "rolling")]
+        if set(rolling.year) != set(VALIDATION_YEARS) or set(raw.year) != set(VALIDATION_YEARS):
+            raise ValueError("Screening requires every validation year")
+        metric_columns = ["coverage", "mean_width", "interval_score"]
+        if (
+            len(rolling) != 5
+            or len(raw) != 5
+            or not np.isfinite(pd.concat([rolling, raw])[metric_columns].to_numpy()).all()
+        ):
+            raise ValueError("Screening requires one finite result per method/year")
+        area_years = per_area.groupby("district").year.agg(set)
+        if per_area.empty or any(years != set(VALIDATION_YEARS) for years in area_years):
+            raise ValueError("Screening requires every validation year for each area")
+        if (
+            per_area.duplicated(["district", "year"]).any()
+            or not np.isfinite(per_area.coverage).all()
+        ):
+            raise ValueError("Invalid per-area screening results")
+        area_coverage = per_area.groupby("district").coverage.mean()
+        checks = {
+            "mean_coverage_ok": 0.78 <= rolling.coverage.mean() <= 0.90,
+            "year_coverage_ok": rolling.coverage.min() >= 0.75,
+            "area_coverage_ok": not area_coverage.empty and area_coverage.min() >= 0.70,
+            "outbreak_coverage_ok": rolling.outbreak_coverage.notna().all()
+            and rolling.outbreak_coverage.min() >= 0.65,
+            "width_ok": rolling.mean_width.mean() <= 1.5 * raw.mean_width.mean(),
+            "score_ok": rolling.interval_score.mean() <= raw.interval_score.mean(),
+        }
+        decisions.append(dict(horizon=horizon, **checks, candidate=all(checks.values())))
+    return pd.DataFrame(decisions)
+
+
+def validate_horizon(data, horizon, years=VALIDATION_YEARS, calibrate=False, rolling=False):
     """Fit on earlier labels only; evaluate two quantiles and a training-only baseline."""
     if tuple(years) != VALIDATION_YEARS:
         raise ValueError("Interval validation must use exactly 2016–2020")
@@ -87,7 +142,7 @@ def validate_horizon(data, horizon, years=VALIDATION_YEARS, calibrate=False):
             if not np.isfinite(targets).all() or (targets < 0).any():
                 raise ValueError("Invalid targets in interval fold")
         calibration = None
-        if calibrate:
+        if calibrate or rolling:
             train, calibration = calibration_split(train, year)
         models = [make_model().set_params(loss="quantile", quantile=q) for q in (0.1, 0.9)]
         predicted = [
@@ -104,11 +159,27 @@ def validate_horizon(data, horizon, years=VALIDATION_YEARS, calibrate=False):
         outbreak = actual > threshold
         methods = [("quantile", predicted), ("historical_range", baseline)]
         margin = 0.0
+        margins, counts = np.zeros(len(test)), np.zeros(len(test), dtype=int)
         if calibration is not None:
             calibration_predictions = [model.predict(calibration[features]) for model in models]
             margin = calibration_margin(calibration["target"], *calibration_predictions)
             lower, upper, _ = corrected_bounds(*predicted)
             methods.append(("calibrated", (np.maximum(0, lower - margin), upper + margin)))
+            if rolling:
+                history = data[(data["year"] >= year - 1) & (data["year"] <= year)].copy()
+                history["lower"], history["upper"] = [
+                    model.predict(history[features]) for model in models
+                ]
+                history["available_at"] = history["target_week"] + pd.Timedelta(days=28)
+                issue_times = test["start_date"] + pd.Timedelta(days=28)
+                # Calculate once per origin, then map to all areas in original row order.
+                origins = issue_times.drop_duplicates()
+                by_origin, count_by_origin = rolling_margins(history, origins)
+                margins = issue_times.map(dict(zip(origins, by_origin, strict=True))).to_numpy()
+                counts = issue_times.map(
+                    dict(zip(origins, count_by_origin, strict=True))
+                ).to_numpy()
+                methods.append(("rolling", (np.maximum(0, lower - margins), upper + margins)))
         for name, (lower, upper) in methods:
             lo, hi, _ = corrected_bounds(lower, upper)
             metrics = interval_metrics(actual, lower, upper)
@@ -116,8 +187,16 @@ def validate_horizon(data, horizon, years=VALIDATION_YEARS, calibrate=False):
                 horizon=horizon,
                 year=year,
                 method=name,
-                calibration_count=0 if calibration is None else len(calibration),
-                calibration_margin=margin if name == "calibrated" else 0.0,
+                calibration_count=float(counts.mean())
+                if name == "rolling"
+                else (len(calibration) if name == "calibrated" else 0),
+                calibration_count_min=int(counts.min()) if name == "rolling" else 0,
+                calibration_count_max=int(counts.max()) if name == "rolling" else 0,
+                calibration_margin=float(margins.mean())
+                if name == "rolling"
+                else (margin if name == "calibrated" else 0.0),
+                calibration_margin_min=float(margins.min()) if name == "rolling" else 0.0,
+                calibration_margin_max=float(margins.max()) if name == "rolling" else 0.0,
                 outbreak_count=int(outbreak.sum()),
                 outbreak_coverage=float(
                     ((actual[outbreak] >= lo[outbreak]) & (actual[outbreak] <= hi[outbreak])).mean()
@@ -148,6 +227,11 @@ def main():
         "--calibrate", action="store_true", help="Reserve the previous year for calibration"
     )
     parser.add_argument(
+        "--rolling",
+        action="store_true",
+        help="Compare fixed 26-week rolling calibration (includes static calibration)",
+    )
+    parser.add_argument(
         "--output-dir",
         type=Path,
         required=True,
@@ -158,13 +242,18 @@ def main():
     summaries, areas = [], []
     for horizon in HORIZONS:
         summary, by_area = validate_horizon(
-            load_training_data(horizon), horizon, calibrate=args.calibrate
+            load_training_data(horizon), horizon, calibrate=args.calibrate, rolling=args.rolling
         )
         summaries.append(summary)
         areas.append(by_area)
     summary = pd.concat(summaries, ignore_index=True)
     summary.to_csv(args.output_dir / "interval_validation.csv", index=False)
-    pd.concat(areas, ignore_index=True).to_csv(args.output_dir / "interval_areas.csv", index=False)
+    area_results = pd.concat(areas, ignore_index=True)
+    area_results.to_csv(args.output_dir / "interval_areas.csv", index=False)
+    if args.rolling:
+        decisions = screen_rolling(summary, area_results)
+        decisions.to_csv(args.output_dir / "interval_screen.csv", index=False)
+        print(decisions.to_string(index=False))
     print(
         summary.groupby(["horizon", "method"])[
             ["coverage", "mean_width", "interval_score", "crossing_rate", "outbreak_coverage"]

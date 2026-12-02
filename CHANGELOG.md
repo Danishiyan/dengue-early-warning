@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Offline rolling calibration with a fixed 26-week window, explicit label-availability
+  filtering and prewritten coverage/width/score screening. No horizon passed all gates
+  in local validation; no intervals are adopted or deployed.
 - Optional previous-year split calibration for offline interval validation, with target-date
   purging at both boundaries and a finite-sample widening correction. Local diagnostics show
   unstable coverage; interval adoption remains deferred.

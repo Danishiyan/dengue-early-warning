@@ -142,3 +142,71 @@ Verification for milestone two: **139 tests passed**, with the same two existing
 library warnings; Ruff lint/format and whitespace checks passed. README now links
 these diagnostics and states adoption is deferred; CHANGELOG records the optional
 calibration path. No GitHub CI run is claimed for this branch.
+
+## Third milestone: fixed rolling calibration (2 Dec 2026)
+
+Rules were recorded BEFORE evaluation in commit `7c5f4f9`. One window only: 26
+calendar weeks, pooled across areas. Models and fitting/calibration-year split are
+unchanged from milestone two. For an origin date t, simulated issue time is t+28
+days and a target becomes available at target_week+28 days. The availability cutoff
+is strict: observations arriving exactly at issue time cannot be used. The lower
+window boundary is inclusive. No fitting residuals enter the rolling pool.
+
+```bash
+OMP_NUM_THREADS=1 LOKY_MAX_CPU_COUNT=1 python -m src.intervals --rolling --output-dir /tmp/dengue-v16-rolling-20261202
+```
+
+Generated 60 summary rows, 1,560 per-area rows and a three-row screening table
+(`interval_screen.csv`), all outside Git. Existing diagnostic outputs and official
+weather-result CSVs were not overwritten. There were 676 eligible area/week scores
+per rolling window in this saved dataset. These are still Mac-local diagnostics.
+
+| Horizon | Raw coverage | Rolling coverage | Raw width | Rolling width | Raw score | Rolling score |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 74.49% | 81.39% | 39.06 | 47.33 | 134.46 | 132.93 |
+| 2 | 71.57% | 80.30% | 39.87 | 55.46 | 180.06 | 170.84 |
+| 4 | 64.20% | 79.22% | 39.39 | 64.29 | 215.17 | 200.57 |
+
+Equal-year averages, comparing the same fitted models. The historical/static
+comparators reproduce milestone two's results. Average rolling outbreak coverage:
+68.62%, 64.40%, 63.37% at 1/2/4 weeks.
+
+| Horizon | Worst yearly coverage | Worst area's mean coverage | Worst yearly outbreak coverage | Failed screening rules |
+|---|---:|---:|---:|---|
+| 1 | 76.85% | 62.82% | 50.90% | Area, outbreak |
+| 2 | 73.08% | 60.55% | 45.64% | Year, area, outbreak |
+| 4 | 71.82% | 59.41% | 37.13% | Year, area, outbreak, width |
+
+All three horizons FAIL the prewritten engineering screen. The four-week range is
+about 1.63 times the raw width, above the 1.5 limit. Better overall coverage and
+interval score do not justify claiming reliable 80% coverage for each area/year.
+
+### Decision and next work
+
+Close this initial three-stage interval experiment without adoption. Do not keep
+trying windows until these same validation years pass. Retain the implementation
+and transparent negative results for review. The API continues to serve point
+forecasts, and no interval model files, version bump or deployment were produced.
+
+Before reopening interval development, use independent methodological review and
+new data or a separately justified design. Canonical Linux reproduction remains
+outstanding; local results alone cannot authorize adoption. v1.7 alert work must
+have its own backtesting plan and must not claim calibrated outbreak probabilities
+from these rejected ranges. The v1.5 release remains subject to PR #15's existing
+post-hackathon approval gate.
+
+### Implementation record
+
+- `src/intervals.py`: rolling history/availability filtering, `--rolling`, fixed
+  screening rules, complete/finite metric checks, window counts and margin summaries.
+- `tests/test_intervals.py`: seven new cases for future-target invariance, window
+  expiry, strict availability boundary, too few matured labels, failed gates,
+  incomplete area years and non-finite screening metrics.
+- One new test initially failed because its fixture multiplied a pandas datetime
+  array by 1. Corrected that fixture; this was not a model/data failure.
+- README/CHANGELOG updated to state that the initial experiment failed screening.
+- No changes to PR #15, main, saved point models or the live service.
+
+Verification: **146 tests passed**, same two existing non-failing library warnings;
+Ruff lint/format and whitespace checks passed. This branch has no new canonical CI
+result. The pre-run plan and implementation are separate commits for auditability.
