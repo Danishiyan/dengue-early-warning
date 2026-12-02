@@ -1,6 +1,7 @@
 """Offline interval validation only; see docs/INTERVAL_PLAN.md."""
 
 import argparse
+import math
 from pathlib import Path
 
 import numpy as np
@@ -45,7 +46,32 @@ def interval_metrics(target, lower, upper):
     }
 
 
-def validate_horizon(data, horizon, years=VALIDATION_YEARS):
+def calibration_margin(target, lower, upper):
+    """Finite-sample rank of non-negative misses; never shrink an interval."""
+    interval_metrics(target, lower, upper)  # validate shapes, finite values and targets
+    lower, upper, _ = corrected_bounds(lower, upper)
+    target = np.asarray(target, dtype=float)
+    scores = np.maximum(0, np.maximum(lower - target, target - upper))
+    rank = math.ceil((len(scores) + 1) * (1 - ALPHA))
+    if rank > len(scores):
+        raise ValueError("Too few calibration observations for the requested coverage")
+    return float(np.sort(scores)[rank - 1])
+
+
+def calibration_split(train, year):
+    """Reserve Y-1 from already evaluation-purged training data; purge fit labels too."""
+    calibration = train[train["year"] == year - 1]
+    if calibration.empty:
+        raise ValueError(f"Empty calibration window for {year}")
+    fit = train[
+        (train["year"] < year - 1) & (train["target_week"] < calibration["start_date"].min())
+    ]
+    if fit.empty:
+        raise ValueError(f"Empty fitting window for {year}")
+    return fit, calibration
+
+
+def validate_horizon(data, horizon, years=VALIDATION_YEARS, calibrate=False):
     """Fit on earlier labels only; evaluate two quantiles and a training-only baseline."""
     if tuple(years) != VALIDATION_YEARS:
         raise ValueError("Interval validation must use exactly 2016–2020")
@@ -60,6 +86,9 @@ def validate_horizon(data, horizon, years=VALIDATION_YEARS):
             targets = frame["target"].to_numpy(dtype=float)
             if not np.isfinite(targets).all() or (targets < 0).any():
                 raise ValueError("Invalid targets in interval fold")
+        calibration = None
+        if calibrate:
+            train, calibration = calibration_split(train, year)
         models = [make_model().set_params(loss="quantile", quantile=q) for q in (0.1, 0.9)]
         predicted = [
             model.fit(train[features], train["target"]).predict(test[features]) for model in models
@@ -73,13 +102,22 @@ def validate_horizon(data, horizon, years=VALIDATION_YEARS):
             raise ValueError("Validation area has no training history")
         actual = test["target"].to_numpy(dtype=float)
         outbreak = actual > threshold
-        for name, (lower, upper) in (("quantile", predicted), ("historical_range", baseline)):
+        methods = [("quantile", predicted), ("historical_range", baseline)]
+        margin = 0.0
+        if calibration is not None:
+            calibration_predictions = [model.predict(calibration[features]) for model in models]
+            margin = calibration_margin(calibration["target"], *calibration_predictions)
+            lower, upper, _ = corrected_bounds(*predicted)
+            methods.append(("calibrated", (np.maximum(0, lower - margin), upper + margin)))
+        for name, (lower, upper) in methods:
             lo, hi, _ = corrected_bounds(lower, upper)
             metrics = interval_metrics(actual, lower, upper)
             metrics.update(
                 horizon=horizon,
                 year=year,
                 method=name,
+                calibration_count=0 if calibration is None else len(calibration),
+                calibration_margin=margin if name == "calibrated" else 0.0,
                 outbreak_count=int(outbreak.sum()),
                 outbreak_coverage=float(
                     ((actual[outbreak] >= lo[outbreak]) & (actual[outbreak] <= hi[outbreak])).mean()
@@ -107,6 +145,9 @@ def validate_horizon(data, horizon, years=VALIDATION_YEARS):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--calibrate", action="store_true", help="Reserve the previous year for calibration"
+    )
+    parser.add_argument(
         "--output-dir",
         type=Path,
         required=True,
@@ -116,7 +157,9 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=False)
     summaries, areas = [], []
     for horizon in HORIZONS:
-        summary, by_area = validate_horizon(load_training_data(horizon), horizon)
+        summary, by_area = validate_horizon(
+            load_training_data(horizon), horizon, calibrate=args.calibrate
+        )
         summaries.append(summary)
         areas.append(by_area)
     summary = pd.concat(summaries, ignore_index=True)

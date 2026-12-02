@@ -73,3 +73,72 @@ owner's post-hackathon approval.
   this diagnostic report. Updated README roadmap and CHANGELOG unreleased section.
 - New work is on a separate branch; it does not change the head or CI evidence for
   draft PR #15. No canonical CI result is claimed for this new branch yet.
+
+## Second milestone: fixed previous-year calibration (2 Dec 2026)
+
+Protocol was appended to `INTERVAL_PLAN.md` before running. For evaluation year Y,
+source year Y−1 is reserved for calibration and earlier years fit the quantile
+models. Both boundaries purge labels by actual target date. Models are never refit
+on calibration data. A pooled, non-negative finite-sample correction widens the
+bounds; tests verify the rank and prevent calibration/evaluation labels entering fit.
+
+Run:
+
+```bash
+OMP_NUM_THREADS=1 LOKY_MAX_CPU_COUNT=1 python -m src.intervals --calibrate --output-dir /tmp/dengue-v16-calibration-20261202
+```
+
+The same output filenames are written in the new directory. First-run artifacts
+were not overwritten. There are 45 horizon/year/method rows and 1,170 area rows.
+Only 2016–2020 is evaluated. These are local diagnostic results, not Linux benchmarks.
+
+| Horizon | Raw coverage | Calibrated coverage | Raw width | Calibrated width | Raw score | Calibrated score | Calibrated outbreak coverage |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 74.49% | 80.44% | 39.06 | 45.96 | 134.46 | 136.64 | 68.48% |
+| 2 | 71.57% | 77.66% | 39.87 | 51.94 | 180.06 | 184.98 | 63.65% |
+| 4 | 64.20% | 75.64% | 39.39 | 58.67 | 215.17 | 221.35 | 59.99% |
+
+Each row averages five yearly metrics equally. Raw and calibrated here use the SAME
+fitted models, with less fitting data than milestone one. Interval score worsened at
+all horizons despite coverage increasing: widening has a cost.
+
+### Instability hidden by the average
+
+| Evaluation year | 1-week coverage | 2-week coverage | 4-week coverage |
+|---|---:|---:|---:|
+| 2016 | 74.38% | 69.59% | 64.66% |
+| 2017 | 65.46% | 55.40% | 49.63% |
+| 2018 | 97.12% | 98.82% | 99.11% |
+| 2019 | 79.29% | 77.29% | 75.07% |
+| 2020 | 85.95% | 87.20% | 89.72% |
+
+At four weeks, the correction per side rose from 2.89 cases in 2017 to 71.45 in
+2018, whose average interval width was 114.62 cases. This is consistent with an
+annual calibration window reacting late to changing outbreak conditions; it is an
+interpretation of these diagnostics, not a proven causal explanation.
+
+Per-area coverage averaged over years falls below 80% for 12/26, 16/26 and 17/26
+areas at 1/2/4 weeks. Minimum area coverage is 62.47%, 60.94%, 60.97%. Thus the
+one-week aggregate exceeding 80% does not establish reliable coverage by area/year.
+
+### Decision
+
+Do not adopt this correction for the live API. Keep the raw and calibrated results
+visible, rather than declaring success based on the one-week average. No test-year
+search, point-model change, version bump, merge or deployment occurred.
+
+Next research decision: predefine a limited adaptive calibration experiment and
+its acceptance criteria, including worst-year/outbreak/area behavior and width,
+before another run. Any rolling update must wait until target cases are actually
+available under the reporting-delay rule. Repeated development on these validation
+years must be disclosed. Canonical Linux reproduction and a separate adoption review
+are still required before API/dashboard integration.
+
+Implementation adds `calibration_split`, `calibration_margin` and the `--calibrate`
+CLI option in `src/intervals.py`, plus four regression tests in
+`tests/test_intervals.py`. API, saved models, Docker and PR #15 remain unchanged.
+
+Verification for milestone two: **139 tests passed**, with the same two existing
+library warnings; Ruff lint/format and whitespace checks passed. README now links
+these diagnostics and states adoption is deferred; CHANGELOG records the optional
+calibration path. No GitHub CI run is claimed for this branch.

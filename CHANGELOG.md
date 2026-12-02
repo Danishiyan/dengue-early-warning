@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Optional previous-year split calibration for offline interval validation, with target-date
+  purging at both boundaries and a finite-sample widening correction. Local diagnostics show
+  unstable coverage; interval adoption remains deferred.
 - Offline v1.6 interval validation: 10th/90th-percentile models, training-only historical-range
   baseline, coverage/width/interval-score metrics and per-area diagnostics on 2016–2020 only.
   No interval models or endpoints are deployed; see `docs/INTERVAL_PLAN.md`.

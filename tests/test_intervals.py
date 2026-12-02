@@ -99,3 +99,68 @@ def test_validation_purges_future_labels_and_keeps_baseline_training_only(monkey
     assert first.coverage == 0  # validation target is 6; it did not enter the baseline
     assert len(summary) == 10 and len(areas) == 20
     assert set(summary.year) == set(range(2016, 2021))
+
+
+def test_calibration_rank_uses_finite_sample_correction():
+    # n=5 -> ceil(6*0.8)=5, so use the largest score, not an interpolated percentile.
+    assert intervals.calibration_margin([0, 1, 2, 3, 4], [0] * 5, [0] * 5) == 4
+    assert intervals.calibration_margin([5] * 5, [0] * 5, [10] * 5) == 0
+
+
+def test_calibration_rejects_too_small_sample():
+    with pytest.raises(ValueError, match="Too few"):
+        intervals.calibration_margin([1, 2, 3], [0] * 3, [0] * 3)
+
+
+def test_calibration_split_purges_labels_at_boundary():
+    data = pd.DataFrame(
+        {
+            "year": [2013, 2014, 2014, 2015],
+            "start_date": pd.to_datetime(["2013-01-01", "2014-01-01", "2014-12-28", "2015-01-01"]),
+            "target_week": pd.to_datetime(["2013-01-08", "2014-01-08", "2015-01-01", "2015-01-08"]),
+        }
+    )
+    fit, calibration = intervals.calibration_split(data, 2016)
+    assert list(fit.index) == [0, 1]
+    assert list(calibration.index) == [3]
+    assert fit.target_week.max() < calibration.start_date.min()
+
+
+def test_calibrated_validation_fits_once_and_never_uses_calibration_labels(monkeypatch):
+    rows = []
+    for year in range(2014, 2021):
+        for day in range(1, 6):
+            rows.append(
+                dict(
+                    year=year,
+                    district="A",
+                    cases=year,
+                    target=float(year - 2010),
+                    start_date=pd.Timestamp(year, 1, day),
+                    target_week=pd.Timestamp(year, 1, day + 7),
+                )
+            )
+    fits = []
+
+    class Model:
+        def set_params(self, **kwargs):
+            return self
+
+        def fit(self, x, y):
+            fits.append(list(y))
+            return self
+
+        def predict(self, x):
+            return np.zeros(len(x))
+
+    monkeypatch.setattr(intervals, "make_model", Model)
+    monkeypatch.setitem(intervals.FEATURE_SETS, "v1", ["cases"])
+    summary, areas = validate_horizon(pd.DataFrame(rows), 1, calibrate=True)
+    assert len(fits) == 10  # two models per year, no refitting on calibration data
+    assert fits[0] == [4.0] * 5 and fits[1] == [4.0] * 5
+    first = summary[(summary.year == 2016) & (summary.method == "calibrated")].iloc[0]
+    assert first.calibration_count == 5
+    assert first.calibration_margin == 5  # target 5 from 2015; never target 6 from 2016
+    assert first.coverage == 0
+    assert first.mean_width == 5
+    assert len(summary) == 15 and len(areas) == 15

@@ -43,3 +43,29 @@ files remain unchanged. Linux CI is the official results environment; local resu
 are diagnostic only.
 
 Reference: [scikit-learn quantile regression example](https://scikit-learn.org/stable/auto_examples/ensemble/plot_gradient_boosting_quantile.html).
+
+## Calibration protocol (2 Dec 2026, before calibrated results)
+
+The first local validation undercovered. Try one fixed split-calibration approach,
+without changing tree settings or choosing a window after seeing its scores:
+
+1. For evaluation year Y (still 2016–2020), reserve source year Y−1 for calibration.
+   Keep calibration labels only if their actual target date precedes evaluation.
+2. Fit quantile models using earlier source years only, with target dates strictly
+   before the first calibration observation. Do not refit after calibration.
+3. Correct raw endpoints as above. Calibration score for each observation is
+   max(lower − target, target − upper, 0). Pool areas within each horizon/year.
+4. Widen by the sorted score at rank ceil((n+1)*0.8), using one-based ranks. Fail
+   when that rank exceeds n. Clamp the lower endpoint to zero; never shrink bounds.
+5. Compare calibrated bounds to raw bounds from those SAME fitted models and to a
+   historical range from fitting data only. Report calibration count and widening
+   alongside coverage/width/score per year and area and outbreak coverage. The
+   calibration experiment's raw model uses less training data than the first run;
+   do not present their difference as the isolated effect of calibration.
+
+This is a conservative, non-shrinking split-conformal-style correction inspired by
+[Conformalized Quantile Regression](https://arxiv.org/abs/1905.03222). Correlated
+weekly observations, pooled areas, drift and revised source data violate the simple
+exchangeability assumptions; nominal 80% is a target, not a live coverage guarantee.
+No automatic adoption gate or test-year run is added. Review all five years and area
+coverage before deciding whether further calibration research is justified.
