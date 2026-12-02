@@ -1,0 +1,94 @@
+name: Interval validation
+
+on:
+  push:
+    branches: [feat/prediction-intervals]
+    paths:
+      - '.github/workflows/interval-validation.yml'
+      - 'src/**'
+      - 'tests/test_intervals.py'
+      - 'configs/**'
+      - 'requirements*.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: interval-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      LOKY_MAX_CPU_COUNT: '1'
+      GIT_COMMIT: ${{ github.sha }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: 'requirements*.txt'
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Check code and interval regression tests
+        run: |
+          ruff check .
+          ruff format --check .
+          python -m pytest -q tests/test_intervals.py
+      - name: Build inputs without running weather selection or final tests
+        run: |
+          python -m src.download_data
+          python -m src.download_weather
+          python -m src.features
+      - name: Record input and environment identity
+        run: |
+          mkdir -p reports/interval-ci
+          python --version > reports/interval-ci/environment.txt
+          pip freeze >> reports/interval-ci/environment.txt
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          paths = ['data/raw/dengue_weekly.csv', 'data/external/weather_daily.csv',
+                   'data/processed/features.csv', 'configs/config.yaml']
+          manifest = {
+              'commit': os.environ['GIT_COMMIT'],
+              'generated_at': datetime.now(timezone.utc).isoformat(),
+              'platform': platform.platform(),
+              'machine': platform.machine(),
+              'evaluation_years': [2016, 2017, 2018, 2019, 2020],
+              'omp_num_threads': os.environ['OMP_NUM_THREADS'],
+              'loky_max_cpu_count': os.environ['LOKY_MAX_CPU_COUNT'],
+              'sha256': {name: hashlib.sha256(Path(name).read_bytes()).hexdigest() for name in paths},
+          }
+          Path('reports/interval-ci/manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+          PY
+      - name: Reproduce raw and static/rolling validation only
+        run: |
+          python -m src.intervals --output-dir reports/interval-ci/raw | tee reports/interval-ci/raw-summary.txt
+          python -m src.intervals --rolling --output-dir reports/interval-ci/rolling | tee reports/interval-ci/rolling-summary.txt
+      - name: Preserve results and public input snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: interval-validation-${{ github.sha }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            reports/interval-ci/
+            data/raw/dengue_weekly.csv
+            data/external/weather_daily.csv
+            data/processed/features.csv
+            configs/config.yaml
+            LICENSE
