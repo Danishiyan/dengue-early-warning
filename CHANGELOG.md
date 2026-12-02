@@ -6,6 +6,11 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Offline v1.6 interval validation: 10th/90th-percentile models, training-only historical-range
+  baseline, coverage/width/interval-score metrics and per-area diagnostics on 2016–2020 only.
+  No interval models or endpoints are deployed; see `docs/INTERVAL_PLAN.md`.
+
 ## [1.5.0] - Unreleased
 ### Added
 - Weather block features (v1.4 variant A); the 4-week forecast now uses them (`v3a`). Rain anomaly

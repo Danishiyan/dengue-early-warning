@@ -1,0 +1,45 @@
+# v1.6 prediction intervals — evaluation plan
+
+Written 2 Dec 2026 before interval results. This branch depends on the v1.5 work in
+draft PR #15; neither branch is approved for release.
+
+## First milestone: offline validation
+
+- Estimate the 10th and 90th percentiles with two histogram gradient-boosting models
+  per horizon: a nominal 80% prediction interval. This is an empirical range, not
+  a guaranteed probability or a confidence interval for the model's mean.
+- Keep the v1.5 point models, features, seed, tree count and other settings fixed.
+  Use case-history features at 1/2 weeks and weather blocks at 4 weeks.
+- Use expanding training windows and validation years 2016–2020 only. Reuse the
+  existing target-date purge: training labels must precede the validation window.
+  Do not run the 2021–2025 evaluation in this milestone or tune against those years.
+- The historical data are revised reports/reanalysis, not archived as-of vintages.
+  Purging labels prevents boundary leakage but does not reproduce reporting delays
+  and revisions in a real-time deployment. No real-time coverage guarantee is made.
+- Clip both endpoints at zero and sort them if they cross. Report the raw crossing
+  rate. Score the exact corrected bounds that a future API would display, without
+  rounding. Do not force the existing point forecast inside the range.
+- Compare against training-target 10th/90th percentiles per area (a simple historical
+  range). Derive all baseline endpoints and outbreak thresholds from training only.
+- Report coverage, mean width and interval score per horizon/year and area, plus
+  outbreak coverage. Interval score = width + 2/0.2 times the distance of any missed
+  observation outside the bounds; lower is better. Coverage alone rewards ranges
+  that are too wide, so it is insufficient for adoption.
+- Empty outbreak subsets have count zero and unavailable coverage, never 0% coverage.
+- Fail clearly on empty folds, missing training areas, invalid targets or non-finite
+  model predictions; do not silently omit hard cases.
+
+## Decision after validation
+
+This milestone is diagnostic and does not adopt intervals automatically. Inspect
+undercoverage, width, crossing and outbreak performance before defining a separate
+calibration/adoption protocol. Any changed approach must be documented before its
+next evaluation. 2021–2025 has already informed project design and cannot be claimed
+as an independent holdout even in later evaluation.
+
+API, model persistence, provenance, dashboard and Docker integration follow only
+after a defensible interval method is selected. Existing point forecasts and model
+files remain unchanged. Linux CI is the official results environment; local results
+are diagnostic only.
+
+Reference: [scikit-learn quantile regression example](https://scikit-learn.org/stable/auto_examples/ensemble/plot_gradient_boosting_quantile.html).

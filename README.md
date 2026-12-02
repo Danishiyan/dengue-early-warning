@@ -151,7 +151,7 @@ reports/  # charts and published results (CI-generated)
 
 ## Roadmap
 - v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — in review; release planned after the hackathon
-- v1.6: prediction intervals, not just point forecasts
+- v1.6: prediction intervals — offline validation in progress; [evaluation plan](docs/INTERVAL_PLAN.md). API still returns point forecasts only.
 - v1.7: an alert level (low/medium/high), backtested against past outbreaks
 
 ## Licence
