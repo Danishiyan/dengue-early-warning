@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Isolated Linux interval-validation workflow with environment/input hashes and public
+  input snapshots in a 30-day artifact. Reference run 46941158554 confirms all three
+  horizons fail the fixed rolling-calibration screen; intervals remain unadopted.
 - Offline rolling calibration with a fixed 26-week window, explicit label-availability
   filtering and prewritten coverage/width/score screening. No horizon passed all gates
   in local validation; no intervals are adopted or deployed.

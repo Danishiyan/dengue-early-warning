@@ -1,5 +1,9 @@
 # v1.6 first validation — local diagnostic
 
+**Follow-up:** [Linux reference run](INTERVAL_LINUX.md) completed 3 Dec 2026 and
+confirmed the non-adoption decision. Earlier references below to pending Linux
+reproduction describe the status at each local milestone.
+
 Date: 2 Dec 2026. Branch: `feat/prediction-intervals`, based on v1.5 commit
 `66f84cf984529a702f5852e4afc79dc896aa9e22`. Plan was written before this run in
 `INTERVAL_PLAN.md`. No interval results were used to adjust the model settings.
