@@ -69,3 +69,36 @@ weekly observations, pooled areas, drift and revised source data violate the sim
 exchangeability assumptions; nominal 80% is a target, not a live coverage guarantee.
 No automatic adoption gate or test-year run is added. Review all five years and area
 coverage before deciding whether further calibration research is justified.
+
+## Third milestone: one rolling correction (2 Dec 2026, before results)
+
+Previous-year calibration improved averages but was unstable around the epidemic.
+Evaluate ONE fixed 26-calendar-week rolling window, pooled across areas, using the
+same fitted models and year splits as milestone two. No window/threshold search.
+
+- For origin week t, issue time is t + 28 days (the existing four-week reporting-delay
+  approximation). A target observation becomes available at its target week + 28 days.
+  Include only observations available STRICTLY BEFORE issue time, and no earlier
+  than issue time minus 182 days. This is an explicit timing proxy, not vintage data.
+- Eligible calibration history consists of the preceding year and earlier observations
+  from the evaluation year, predicted by the frozen pre-calibration models. Never use
+  model-fitting residuals. Late prior-year labels may enter once their availability
+  date passes. Never refit the quantile models within evaluation.
+- Use the same non-shrinking finite-sample rank as milestone two. Fail if there are
+  fewer than four eligible scores. Report mean/min/max calibration counts and margins.
+- Compare raw, static calibration and rolling calibration from the same models.
+  Preserve all year/area/outbreak diagnostics. Changing an unavailable observation's
+  target must not change earlier rolling margins; test this explicitly.
+
+Provisional engineering screening criteria, fixed before running, PER HORIZON:
+1. Equal-year mean coverage between 78% and 90%, and no year below 75%.
+2. No area's equal-year mean coverage below 70%.
+3. No year's outbreak coverage below 65% (empty outbreak subsets fail screening).
+4. Mean width at most 1.5 times the raw mean width, and mean interval score no worse
+   than raw (all means equal-weight across years).
+
+These are project screening choices, not medical safety thresholds or statistical
+proof. ALL must pass to be a candidate for Linux reproduction and further review;
+passing does not authorize deployment. Failure ends this initial three-stage
+interval experiment: document it rather than continuing to tune on these years.
+Calibration/deployment can be revisited with fresh data and a new justified design.
