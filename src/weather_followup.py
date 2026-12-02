@@ -11,6 +11,7 @@ again, and the CLI's `final` subcommand (manual reproduction only) is not called
 import argparse
 import logging
 import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -190,12 +191,13 @@ def run_selection() -> None:
     logger.info("Saved reports/v14_selection.csv")
 
 
-def run_final_test() -> None:
+def run_final_test() -> Path:
     """Rerun the one-time final test on 2021-2025, for manual reproduction only.
 
     The official result is CI run 46284769469 on commit 34da05b (see docs/EXPERIMENT_PLAN.md,
     "Final test record"), already committed to reports/v14_final.csv and v14_outbreak.csv.
-    Normal CI never calls this -- ci.yml only runs `select`.
+    Normal CI never calls this -- ci.yml only runs `select`. Reproductions are written
+    to a new temporary directory, never over the committed official results.
     """
     print(
         "WARNING: this is a manual reproduction only, not the official v1.4 final test.\n"
@@ -234,9 +236,11 @@ def run_final_test() -> None:
             orow["mean"] = outbreak_series.mean()
             outbreak_rows.append(orow)
 
-    pd.DataFrame(final_rows).to_csv(REPORTS_DIR / "v14_final.csv", index=False)
-    pd.DataFrame(outbreak_rows).to_csv(REPORTS_DIR / "v14_outbreak.csv", index=False)
-    logger.info("Saved reports/v14_final.csv and reports/v14_outbreak.csv")
+    output_dir = Path(tempfile.mkdtemp(prefix="dengue-v14-reproduction-"))
+    pd.DataFrame(final_rows).to_csv(output_dir / "v14_final.csv", index=False)
+    pd.DataFrame(outbreak_rows).to_csv(output_dir / "v14_outbreak.csv", index=False)
+    logger.info("Saved unofficial reproduction results to %s", output_dir)
+    return output_dir
 
 
 if __name__ == "__main__":

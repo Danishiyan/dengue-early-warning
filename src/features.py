@@ -106,7 +106,18 @@ def weekly_weather(daily: pd.DataFrame, raw: pd.DataFrame) -> pd.DataFrame:
     Each variable is set to NaN unless IT has 7 non-null daily values that week -- counted
     per variable, not by the number of daily rows present, so one variable's missing or null
     day never silently leaves the other two variables looking complete.
+    Repeated area/date readings are ambiguous: invalidate every copy of that day's
+    measurements and warn, so duplicates cannot inflate rain or hide a missing day.
     """
+    duplicate_days = daily.duplicated(["district", "date"], keep=False)
+    if duplicate_days.any():
+        daily = daily.copy()
+        variables = ["precipitation_sum", "temperature_2m_mean", "relative_humidity_2m_mean"]
+        daily.loc[duplicate_days, variables] = np.nan
+        logger.warning(
+            "Invalidated %d duplicate weather rows (repeated district/date)",
+            int(duplicate_days.sum()),
+        )
     weeks = raw[["start_date", "end_date"]].drop_duplicates("start_date").sort_values("start_date")
     tagged = pd.merge_asof(daily.sort_values("date"), weeks, left_on="date", right_on="start_date")
     tagged = tagged[tagged["date"] <= tagged["end_date"]]

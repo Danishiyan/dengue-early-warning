@@ -9,6 +9,7 @@ from src.weather_followup import (
     final_test,
     pick_variant,
     read_chosen_variant,
+    run_final_test,
     run_selection,
     select_variant,
 )
@@ -24,6 +25,38 @@ def test_a_tie_goes_to_a():
 
 def test_a_is_chosen_when_lower():
     assert pick_variant(9.0, 10.0) == "A"
+
+
+def test_manual_reproduction_preserves_official_results(monkeypatch, tmp_path):
+    official = tmp_path / "reports"
+    official.mkdir()
+    names = ["v14_final.csv", "v14_outbreak.csv"]
+    for name in names:
+        (official / name).write_text("official record\n")
+    reproduction = tmp_path / "reproduction"
+    reproduction.mkdir()
+    monkeypatch.setattr("src.weather_followup.REPORTS_DIR", official)
+    monkeypatch.setattr("src.weather_followup.tempfile.mkdtemp", lambda prefix: str(reproduction))
+    series = pd.Series({year: 10.0 for year in range(2021, 2026)})
+    monkeypatch.setattr(
+        "src.weather_followup.final_test",
+        lambda h: dict(
+            variant="A",
+            v1=series,
+            chosen=series,
+            v1_outbreak=series,
+            chosen_outbreak=series,
+            gain_pct=0.0,
+            years_better=0,
+            passes=False,
+        ),
+    )
+
+    assert run_final_test() == reproduction
+
+    for name in names:
+        assert (official / name).read_text() == "official record\n"
+        assert len(pd.read_csv(reproduction / name)) == 6
 
 
 def test_select_variant_rejects_a_final_test_year():

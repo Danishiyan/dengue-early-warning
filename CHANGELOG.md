@@ -6,7 +6,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.5.0] - YYYY-MM-DD
+## [1.5.0] - Unreleased
 ### Added
 - Weather block features (v1.4 variant A); the 4-week forecast now uses them (`v3a`). Rain anomaly
   features (v1.4 variant B) were evaluated but are not served, computed per CV fold from training
@@ -15,6 +15,10 @@ All notable changes to this project are listed here. The format follows
 - Horizons summary (`reports/horizons_summary.csv`) scores the feature set actually served per
   horizon, not just v1 vs v2; new `served` column.
 ### Fixed
+- Manual weather-test reproductions write to a separate temporary directory, preserving the
+  committed official final-test results.
+- Repeated weather rows for the same area/date are invalidated with a warning, preventing duplicate
+  readings from inflating rain totals or hiding a missing day. Other areas and weeks are unaffected.
 - The v1.4 validation-year lock raises `ValueError` instead of using `assert` (asserts are
   skipped under `python -O`, which would have silently turned the lock off).
 

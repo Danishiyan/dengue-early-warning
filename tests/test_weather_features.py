@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from src.features import WINDOW, add_weather_features, weekly_weather
 
@@ -42,6 +43,33 @@ def test_one_null_daily_value_only_nans_that_variable():
     assert np.isnan(weekly["rain"].iloc[0])
     assert weekly["temp"].iloc[0] == 27.0
     assert weekly["humidity"].iloc[0] == 80.0
+
+
+@pytest.mark.parametrize("n_days", [6, 7])
+def test_duplicate_day_cannot_hide_missing_day_or_inflate_complete_week(n_days, caplog):
+    daily = make_daily(n_days)
+    duplicate = daily.iloc[[0]].copy()
+    duplicate["precipitation_sum"] = 100.0
+    daily = pd.concat([daily, duplicate], ignore_index=True)
+    original = daily.copy(deep=True)
+
+    weekly = weekly_weather(daily, make_raw(1))
+
+    assert weekly[["rain", "temp", "humidity"]].isna().all().all()
+    assert "duplicate weather rows" in caplog.text
+    pd.testing.assert_frame_equal(daily, original)
+
+
+def test_duplicate_day_does_not_affect_other_areas_or_later_weeks():
+    colombo = make_daily(14)
+    kandy = colombo.assign(district="Kandy")
+    daily = pd.concat([colombo, colombo.iloc[[0]], kandy], ignore_index=True)
+
+    weekly = weekly_weather(daily, make_raw(2)).set_index(["district", "start_date"])
+
+    assert weekly.loc[("Colombo", pd.Timestamp("2024-01-01"))].isna().all()
+    assert weekly.loc[("Colombo", pd.Timestamp("2024-01-08")), "rain"] == 7.0
+    assert (weekly.loc["Kandy", "rain"] == 7.0).all()
 
 
 def test_features_use_only_past_and_current_weeks():
