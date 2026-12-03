@@ -23,6 +23,10 @@ def publication_lag(vintages: dict[pd.Timestamp, pd.DataFrame]) -> pd.DataFrame:
     for published, data in vintages.items():
         if data.empty or "start_date" not in data:
             raise ValueError(f"Vintage {published} has no start_date rows")
+        if "cases" in data:  # a week with only blank counts holds no information yet
+            data = data[data["cases"].notna()]
+            if data.empty:
+                raise ValueError(f"Vintage {published} has no start_date rows")
         newest = pd.to_datetime(data["start_date"]).max()
         lag = (pd.Timestamp(published) - newest).days
         if lag < 0:
@@ -45,21 +49,55 @@ def tail_revisions(vintages: dict[pd.Timestamp, pd.DataFrame], tail_weeks: int =
     if tail_weeks < 1:
         raise ValueError("tail_weeks must be at least 1")
     ordered = sorted(vintages)
-    latest = vintages[ordered[-1]].groupby(["district", "start_date"])["cases"].sum()
+    latest = vintages[ordered[-1]].groupby(["district", "start_date"])["cases"].sum(min_count=1)
     rows = []
     for published in ordered[:-1]:
         data = vintages[published]
         tail_starts = sorted(data["start_date"].unique())[-tail_weeks:]
         tail = data[data["start_date"].isin(tail_starts)]
-        counts = tail.groupby(["district", "start_date"])["cases"].sum()
+        counts = tail.groupby(["district", "start_date"])["cases"].sum(min_count=1)
         both = pd.concat([counts.rename("then"), latest.rename("latest")], axis=1, join="inner")
+        # A blank (NaN) that is still blank later is unchanged; blank -> number is a change.
+        same = (both["then"] == both["latest"]) | (both["then"].isna() & both["latest"].isna())
         rows.append(
             {
                 "published": pd.Timestamp(published),
                 "area_weeks_compared": len(both),
-                "area_weeks_changed": int((both["then"] != both["latest"]).sum()),
+                "area_weeks_changed": int((~same).sum()),
+                "area_weeks_blank_then": int(both["then"].isna().sum()),
                 "cases_then": float(both["then"].sum()),
                 "cases_latest": float(both["latest"].sum()),
             }
         )
     return pd.DataFrame(rows)
+
+
+def normalise_release(raw: pd.DataFrame) -> pd.DataFrame:
+    """One release's table in the project's column names.
+
+    Older releases call the case column `count`; all use R-style `start.date`.
+    Returns district, start_date (datetime) and cases (numeric). A blank count stays NaN:
+    "missing when published, filled in later" is itself a revision the audit must see.
+    """
+    data = raw.rename(columns={"start.date": "start_date", "count": "cases"})
+    missing = {"district", "start_date", "cases"} - set(data.columns)
+    if missing:
+        raise ValueError(f"Release is missing columns: {sorted(missing)}")
+    data = data[["district", "start_date", "cases"]].copy()
+    data["start_date"] = pd.to_datetime(data["start_date"], format="mixed")
+    data["cases"] = pd.to_numeric(data["cases"], errors="coerce")
+    return data
+
+
+def release_list(commits: list[dict]) -> list[tuple[pd.Timestamp, str]]:
+    """(commit time, sha) for each commit of the data file, oldest first.
+
+    `commits` is the JSON list from GitHub's REST API
+    GET /repos/{owner}/{repo}/commits?path=<file>. The committer time stands in for the
+    release date: it is when the data became downloadable, which is what matters here.
+    """
+    releases = [
+        (pd.Timestamp(c["commit"]["committer"]["date"]).tz_localize(None), c["sha"])
+        for c in commits
+    ]
+    return sorted(releases)
