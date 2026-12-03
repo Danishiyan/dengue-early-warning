@@ -15,7 +15,14 @@ from src.baselines import mae, time_series_folds
 from src.config import PROJECT_ROOT, load_config
 from src.features import HORIZONS
 from src.log import setup_logging
-from src.train import FEATURE_SETS, SERVE, cross_validate, load_training_data, make_model
+from src.train import (
+    FEATURE_SETS,
+    FOLD_TRANSFORMS,
+    SERVE,
+    cross_validate,
+    load_training_data,
+    make_model,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -178,6 +185,83 @@ def plot_horizons(summary: pd.DataFrame, path: Path) -> None:
     fig.savefig(path, dpi=150)
 
 
+def score_horizon(h: int, store: dict) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
+    """Cross-validate one horizon and score what is actually served (configs/config.yaml
+    model.serve), not just v1 vs v2: at some horizons that is a v1.4 variant (e.g. v3a), never v2.
+
+    Returns (by-year table, summary row, extra by-year metrics), each tagged with `horizon`.
+    """
+    data = load_training_data(h)
+    v1 = cross_validate(data, FEATURE_SETS["v1"])
+    v2 = cross_validate(data, FEATURE_SETS["v2"])
+    log_results(v1, experiment_params("v1", h), **store, version="v1", horizon=h)
+    log_results(v2[["model"]], experiment_params("v2", h), **store, version="v2", horizon=h)
+
+    baselines = baseline_mae_by_year(data, h)
+    table = pd.DataFrame(
+        {
+            "baseline": baselines["persistence"],  # kept for continuity; same as persistence
+            "persistence": baselines["persistence"],
+            "rolling_level": baselines["rolling_level"],
+            "seasonal_naive": baselines["seasonal_naive"],
+            "v1": v1["model"],
+            "v2": v2["model"],
+        }
+    )
+
+    served_name = SERVE[h]
+    if served_name not in ("v1", "v2"):
+        served_cv = cross_validate(
+            data, FEATURE_SETS[served_name], fold_transform=FOLD_TRANSFORMS.get(served_name)
+        )
+        table[served_name] = served_cv["model"]
+        log_results(
+            served_cv[["model"]],
+            experiment_params(served_name, h),
+            **store,
+            version=served_name,
+            horizon=h,
+        )
+
+    chosen = "v2" if weather_wins(v1["model"], v2["model"]) else "v1"
+    means = table.mean()
+    served_mae = means[served_name]
+    best_baseline, best_baseline_mae = pick_best_baseline(means)
+    lead_vs_best_pct = (1 - served_mae / best_baseline_mae) * 100
+
+    extra = extra_metrics_by_year(data, FEATURE_SETS[served_name], h)
+    extra_means = extra.mean()
+    outbreak_lead_pct = (
+        1 - extra_means["outbreak_mae_model"] / extra_means["outbreak_mae_persistence"]
+    ) * 100
+
+    summary_row = {
+        "horizon": h,
+        "baseline": round(means["baseline"], 2),
+        "v1": round(means["v1"], 2),
+        "v2": round(means["v2"], 2),
+        "weather_gain_pct": round((1 - means["v2"] / means["v1"]) * 100, 2),
+        "v2_years_better": int((table["v2"] < table["v1"]).sum()),
+        "v2_years_better_rounded": int((table["v2"].round(1) < table["v1"].round(1)).sum()),
+        "chosen": chosen,
+        "served": served_name,
+        "beats_baseline": bool(served_mae < means["baseline"]),
+        "persistence": means["persistence"],
+        "rolling_level": means["rolling_level"],
+        "seasonal_naive": means["seasonal_naive"],
+        "best_baseline": best_baseline,
+        "best_baseline_mae": best_baseline_mae,
+        "lead_vs_best_pct": lead_vs_best_pct,
+        "beats_best_baseline": bool(served_mae < best_baseline_mae),
+        "macro_model": extra_means["macro_model"],
+        "macro_persistence": extra_means["macro_persistence"],
+        "outbreak_mae_model": extra_means["outbreak_mae_model"],
+        "outbreak_mae_persistence": extra_means["outbreak_mae_persistence"],
+        "outbreak_lead_pct": outbreak_lead_pct,
+    }
+    return table.assign(horizon=h), summary_row, extra.assign(horizon=h)
+
+
 if __name__ == "__main__":
     setup_logging()
     MLRUNS_DIR.mkdir(exist_ok=True)
@@ -187,62 +271,10 @@ if __name__ == "__main__":
     }
     by_year, extra_by_year, summary = [], [], []
     for h in HORIZONS:
-        data = load_training_data(h)
-        v1 = cross_validate(data, FEATURE_SETS["v1"])
-        v2 = cross_validate(data, FEATURE_SETS["v2"])
-        log_results(v1, experiment_params("v1", h), **store, version="v1", horizon=h)
-        log_results(v2[["model"]], experiment_params("v2", h), **store, version="v2", horizon=h)
-
-        baselines = baseline_mae_by_year(data, h)
-        table = pd.DataFrame(
-            {
-                "baseline": baselines["persistence"],  # kept for continuity; same as persistence
-                "persistence": baselines["persistence"],
-                "rolling_level": baselines["rolling_level"],
-                "seasonal_naive": baselines["seasonal_naive"],
-                "v1": v1["model"],
-                "v2": v2["model"],
-            }
-        )
-        by_year.append(table.assign(horizon=h))
-        chosen = "v2" if weather_wins(v1["model"], v2["model"]) else "v1"
-        means = table.mean()
-        served_mae = means[chosen]
-        best_baseline, best_baseline_mae = pick_best_baseline(means)
-        lead_vs_best_pct = (1 - served_mae / best_baseline_mae) * 100
-
-        extra = extra_metrics_by_year(data, FEATURE_SETS[SERVE[h]], h)
-        extra_by_year.append(extra.assign(horizon=h))
-        extra_means = extra.mean()
-        outbreak_lead_pct = (
-            1 - extra_means["outbreak_mae_model"] / extra_means["outbreak_mae_persistence"]
-        ) * 100
-
-        summary.append(
-            {
-                "horizon": h,
-                "baseline": round(means["baseline"], 2),
-                "v1": round(means["v1"], 2),
-                "v2": round(means["v2"], 2),
-                "weather_gain_pct": round((1 - means["v2"] / means["v1"]) * 100, 2),
-                "v2_years_better": int((table["v2"] < table["v1"]).sum()),
-                "v2_years_better_rounded": int((table["v2"].round(1) < table["v1"].round(1)).sum()),
-                "chosen": chosen,
-                "beats_baseline": bool(means[chosen] < means["baseline"]),
-                "persistence": means["persistence"],
-                "rolling_level": means["rolling_level"],
-                "seasonal_naive": means["seasonal_naive"],
-                "best_baseline": best_baseline,
-                "best_baseline_mae": best_baseline_mae,
-                "lead_vs_best_pct": lead_vs_best_pct,
-                "beats_best_baseline": bool(served_mae < best_baseline_mae),
-                "macro_model": extra_means["macro_model"],
-                "macro_persistence": extra_means["macro_persistence"],
-                "outbreak_mae_model": extra_means["outbreak_mae_model"],
-                "outbreak_mae_persistence": extra_means["outbreak_mae_persistence"],
-                "outbreak_lead_pct": outbreak_lead_pct,
-            }
-        )
+        table, summary_row, extra = score_horizon(h, store)
+        by_year.append(table)
+        extra_by_year.append(extra)
+        summary.append(summary_row)
 
     reports = PROJECT_ROOT / "reports"
     pd.concat(by_year).round(2).to_csv(reports / "horizons_by_year.csv")

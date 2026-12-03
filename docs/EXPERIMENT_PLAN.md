@@ -82,3 +82,27 @@ Adding an optional `weeks_ahead` parameter (default 1) does not break existing A
 - Limitation: the backtest uses archive (reanalysis) weather, which is revised after first release; real-time
   values may differ slightly, so live performance could be somewhat worse than the backtest.
 - Production stays on the v1 case-history models unless the final test meets the adoption rule.
+
+### Selection details (added 29 Nov 2026, before any v1.4 results)
+- Selection is per horizon (1, 2, 4 weeks), because the final test and served models are per horizon.
+- Score = average MAE over test years 2016-2020, full precision. B is chosen only if strictly lower than A; a tie goes to A (simpler).
+- Official selection numbers come from the CI results job (Linux x86), not a local run.
+- 2021-2025 is not touched for v3a/v3b until the final test (piece 4).
+
+### Anomaly definition (added 29 Nov 2026, before final-test results)
+- seasonal week = the source reporting week (week 53 folded into 52); year = the source `year` (the same as the CV folds)
+- each year weighted equally (average within a year first, then across years); training rows use leave-one-year-out
+- an earlier draft used ISO weeks, which differ from the source week in ~96% of rows (reporting weeks start on Saturday); its validation run (CI 46282634544) was discarded. The decision to discard it was made before its numbers were seen.
+- the 2016-2020 mean is dominated by the 2017 epidemic year; the rule is not changed, and per-year numbers will be reported.
+
+### Final test record (29 Nov 2026)
+- Ran once in normal CI run 46284769469 on commit 34da05b, before a review pointed out that normal CI would rerun
+  it; it was then removed from normal CI. A local run on the developer's Mac happened in the same task; its
+  numbers were not used (non-canonical environment). No rerun after the results.
+- Results: 1 week B 1.035% gain, 4/5 years -> fail; 2 weeks A 1.948%, 4/5 -> fail (not rounded); 4 weeks A
+  2.283%, 4/5 -> PASS. Outbreak-week MAE at 4 weeks: 44.03 -> 39.71 (report only).
+- Decision per the pre-registered rule: v1.5.0 serves v3a at 4 weeks; 1 and 2 weeks stay v1 (v1.4.0 had
+  already shipped the tile-map dashboard by the time this was released, so the weather decision ships as v1.5.0).
+- Caveats: 2.28% is close to the 2% bar; one run, one dataset; 2021-2025 was used in earlier evaluations and the
+  v1.4 idea came from them, so this is a one-time test of the v1.4 variants, not an independent test; backtest
+  uses reanalysis weather.

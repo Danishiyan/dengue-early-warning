@@ -35,12 +35,17 @@ CI environment, chosen to match production (see **Engineering highlights** below
 |---|---|---|---|
 | 1 | 10.60 | 11.34 | 6.5% |
 | 2 | 12.25 | 13.03 | 6.0% |
-| 4 | 15.35 | 17.07 | 10.1% |
+| 4 | 15.00 | 17.07 | 12.1% |
+
+Since v1.5 (released 3 Dec 2026) the 4-week forecast uses weather, after a pre-registered test showed 2.28%
+lower MAE than v1 on 2021–2025, better in 4 of 5 years. The test years were used in earlier experiments, so
+this is not an independent holdout result. 1 and 2 weeks stay case-history only. See the [model card](docs/MODEL_CARD.md).
 
 Better than the baseline in 22 of 26 areas in 2025.
 
-In outbreak weeks the model is only about as good as persistence, not clearly ahead — the overall lead above
-comes from ordinary weeks. [Why, and what's planned next.](docs/EXPERIMENTS.md#baselines-and-outbreak-weeks-v13)
+On outbreak weeks, the served configurations have 2.2% / −4.7% / 11.0% lower MAE than persistence at
+1 / 2 / 4 weeks respectively: the 2-week model is worse than persistence. See the
+[model card](docs/MODEL_CARD.md#limitations-and-next-steps) for limitations and next steps.
 
 ## Architecture
 
@@ -48,8 +53,10 @@ comes from ordinary weeks. [Why, and what's planned next.](docs/EXPERIMENTS.md#b
 flowchart TD
     A["MoH weekly data (.rda)"] -->|download_data.py| B[("dengue_weekly.csv")]
     B -->|features.py| C[("features.csv")]
+    W["Open-Meteo daily weather"] -->|download_weather.py| X[("weather_daily.csv")]
+    X -->|features.py: weather blocks for 4-week model| C
     C -->|baselines.py| D["Baselines: MAE 11.34"]
-    C -->|train.py| E["Gradient boosting: MAE 10.60"]
+    C -->|train.py| E["Gradient boosting: one model per horizon"]
     E -->|joblib| F[("model_h1.joblib, model_h2.joblib, model_h4.joblib")]
     F --> G["FastAPI service"]
     G --> H["Docker image"]
@@ -65,8 +72,8 @@ Solid arrows show data flow (labelled with the script that runs each step); dash
 - Fixed a cloud build that froze for 16 minutes (OpenMP thread oversubscription in a small container) — now ~1.5 minutes — [story](docs/DEPLOYMENT.md).
 - Decision rules (adopt weather? which baseline wins?) are written down before each experiment runs, and later corrections are labelled as corrections — [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 - Published numbers come from one canonical CI environment, not whichever machine happened to train the model — [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
-- Every forecast carries a staleness flag and every model carries data/code/environment provenance hashes, checked weekly by a scheduled data-quality job — [details](docs/MODEL_CARD.md#operations-v13).
-- 77 automated tests, CI on every push, a Docker container smoke test, a per-IP rate limit and a written rollback procedure — [docs/ROLLBACK.md](docs/ROLLBACK.md).
+- Every forecast carries a staleness flag; training records data/code/environment provenance exposed by `/ready`. A separate weekly job checks source-data quality and freshness — [details](docs/MODEL_CARD.md#operations-v13).
+- Automated tests, CI on pull requests to `main` and pushes to `main`, a Docker container smoke test, a per-IP rate limit and a written rollback procedure — [docs/ROLLBACK.md](docs/ROLLBACK.md). Run `python -m pytest -q` for the current test count.
 
 ## Quick start
 ```bash
@@ -114,7 +121,7 @@ curl http://localhost:8000/forecast/colombo
   "data_age_weeks": 11,
   "stale": true,
   "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
-  "model_version": "1.4.0 (v1 features)"
+  "model_version": "1.5.0 (v1 features)"
 }
 ```
 
@@ -142,7 +149,7 @@ reports/  # charts and published results (CI-generated)
 - [Changelog](CHANGELOG.md)
 
 ## Roadmap
-- v1.5: weather follow-up release (4-week weather blocks passed a pre-registered test)
+- v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — released 3 Dec 2026
 - v1.6: prediction intervals, not just point forecasts
 - v1.7: an alert level (low/medium/high), backtested against past outbreaks
 

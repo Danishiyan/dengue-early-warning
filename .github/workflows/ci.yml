@@ -66,6 +66,7 @@ jobs:
         run: |
           python -m src.download_data && python -m src.download_weather && python -m src.features
           python -m src.baselines && python -m src.train && python -m src.evaluate && python -m src.experiment
+          python -m src.weather_followup select
           python --version > reports/environment.txt && pip freeze >> reports/environment.txt
           date -u +"generated %Y-%m-%dT%H:%MZ" >> reports/environment.txt
       - uses: actions/upload-artifact@v4

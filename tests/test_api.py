@@ -87,6 +87,12 @@ def test_forecast_four_weeks_ahead():
     assert body["forecast_cases"] >= 0
 
 
+def test_forecast_four_weeks_ahead_serves_the_v14_weather_variant():
+    """configs/config.yaml model.serve.4 is v3a (v1.4 final test passed, see EXPERIMENT_PLAN.md)."""
+    body = client.get("/forecast/colombo?weeks_ahead=4").json()
+    assert "v3a" in body["model_version"]
+
+
 def test_unsupported_horizon_returns_422():
     assert client.get("/forecast/colombo?weeks_ahead=3").status_code == 422
 
@@ -116,7 +122,7 @@ def test_old_forecast_is_marked_stale(monkeypatch):
     assert body["stale"] is True
     assert body["warning"] is not None
     assert body["data_age_weeks"] > 6
-    assert "1.4.0" in body["model_version"]
+    assert "1.5.0" in body["model_version"]
 
 
 def test_fresh_forecast_is_not_stale(monkeypatch):
