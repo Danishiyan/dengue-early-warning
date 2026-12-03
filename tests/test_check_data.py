@@ -2,7 +2,14 @@
 
 import pandas as pd
 
-from src.check_data import data_age_weeks, validate
+from src.check_data import (
+    RECENT_WEEKS,
+    build_summary,
+    data_age_weeks,
+    incomplete_weeks,
+    validate,
+    weeks_outside_skip,
+)
 
 AREAS = [f"Area{i}" for i in range(26)]
 
@@ -65,3 +72,59 @@ def test_data_age_weeks_computes_whole_weeks():
     newest = df["start_date"].max()
     today = (newest + pd.Timedelta(days=10)).date()  # 1 whole week plus 3 extra days
     assert data_age_weeks(df, today) == 1
+
+
+def steady_data(weeks: int = 12, level: int = 100) -> pd.DataFrame:
+    """26 areas reporting a steady `level` cases every week."""
+    df = good_data(weeks)
+    df["start_date"] = pd.to_datetime(df["start_date"])
+    df["cases"] = level
+    return df
+
+
+def test_steady_reporting_has_no_incomplete_weeks():
+    assert incomplete_weeks(steady_data()) == []
+
+
+def test_many_areas_dropping_in_the_newest_week_is_flagged():
+    df = steady_data()
+    newest = df["start_date"].max()
+    df.loc[(df["start_date"] == newest) & df["district"].isin(AREAS[:5]), "cases"] = 10
+    assert incomplete_weeks(df) == [newest]
+
+
+def test_a_few_areas_dropping_is_normal_noise():
+    df = steady_data()
+    newest = df["start_date"].max()
+    df.loc[(df["start_date"] == newest) & df["district"].isin(AREAS[:4]), "cases"] = 10
+    assert incomplete_weeks(df) == []
+
+
+def test_small_areas_are_not_judged():
+    df = steady_data(level=10)  # recent median under MIN_LEVEL
+    newest = df["start_date"].max()
+    df.loc[df["start_date"] == newest, "cases"] = 0
+    assert incomplete_weeks(df) == []
+
+
+def test_flagged_weeks_inside_the_skip_are_expected():
+    df = steady_data()
+    newest_weeks = sorted(df["start_date"].unique())[-RECENT_WEEKS:]
+    flagged = [pd.Timestamp(week) for week in newest_weeks]
+    assert weeks_outside_skip(df, flagged) == []
+
+
+def test_flagged_week_before_the_skip_is_reported():
+    df = steady_data()
+    weeks = sorted(df["start_date"].unique())
+    older = pd.Timestamp(weeks[-RECENT_WEEKS - 1])  # the week today's forecasts start from
+    newest = pd.Timestamp(weeks[-1])
+    assert weeks_outside_skip(df, [older, newest]) == [older]
+
+
+def test_summary_lists_incomplete_weeks():
+    df = steady_data()
+    newest = pd.Timestamp(df["start_date"].max())
+    summary = build_summary(df, [], 0, None, "abc", [newest])
+    assert f"- incomplete-looking weeks: {newest.date()}" in summary
+    assert "- incomplete-looking weeks: none" in build_summary(df, [], 0, None, "abc")
