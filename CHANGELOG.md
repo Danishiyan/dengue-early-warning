@@ -6,7 +6,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.5.0] - Unreleased
+## [1.5.0] - 2026-12-03
 ### Added
 - Weather block features (v1.4 variant A); the 4-week forecast now uses them (`v3a`). Rain anomaly
   features (v1.4 variant B) were evaluated but are not served, computed per CV fold from training

@@ -37,10 +37,9 @@ CI environment, chosen to match production (see **Engineering highlights** below
 | 2 | 12.25 | 13.03 | 6.0% |
 | 4 | 15.00 | 17.07 | 12.1% |
 
-This branch prepares v1.5: the 4-week forecast uses weather after a pre-registered test showed 2.28% lower
-MAE than v1 on 2021–2025, better in 4 of 5 years. The test years were used in earlier experiments, so this
-is not an independent holdout result. 1 and 2 weeks stay case-history only. See the [model card](docs/MODEL_CARD.md).
-These are the proposed release results; the live deployment remains separate until this branch is merged and deployed.
+Since v1.5 (released 3 Dec 2026) the 4-week forecast uses weather, after a pre-registered test showed 2.28%
+lower MAE than v1 on 2021–2025, better in 4 of 5 years. The test years were used in earlier experiments, so
+this is not an independent holdout result. 1 and 2 weeks stay case-history only. See the [model card](docs/MODEL_CARD.md).
 
 Better than the baseline in 22 of 26 areas in 2025.
 
@@ -150,7 +149,7 @@ reports/  # charts and published results (CI-generated)
 - [Changelog](CHANGELOG.md)
 
 ## Roadmap
-- v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — in review; release planned after the hackathon
+- v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — released 3 Dec 2026
 - v1.6: prediction intervals, not just point forecasts
 - v1.7: an alert level (low/medium/high), backtested against past outbreaks
 
