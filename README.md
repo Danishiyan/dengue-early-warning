@@ -153,12 +153,14 @@ reports/  # charts and published results (CI-generated)
 - [Experiment plan](docs/EXPERIMENT_PLAN.md)
 - [Deployment](docs/DEPLOYMENT.md)
 - [Rollback guide](docs/ROLLBACK.md)
+- [Data source audit](docs/DATA_AUDIT.md)
 - [Changelog](CHANGELOG.md)
 
 ## Roadmap
 - v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — in review; release planned after the hackathon
 - v1.6: prediction intervals, not just point forecasts
 - v1.7: relative low/medium/high levels backtested locally; reporting-delay timing prevents early-warning adoption. [Plan](docs/ALERT_PLAN.md) · [diagnostics](docs/ALERT_VALIDATION.md).
+- Data source audit (research): releases arrive 41–427 days after their newest week (median 75) and the newest weeks are rarely corrected, so operational early warning needs a faster data source. [Audit](docs/DATA_AUDIT.md).
 
 ## Licence
 [MIT](LICENSE)
