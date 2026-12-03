@@ -6,6 +6,7 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-04
 ### Added
 - Offline v1.7 alert diagnostics: training-only relative thresholds, model/persistence
   comparison, confusion counts and effective lead-time checks on 2016–2020. Under the
