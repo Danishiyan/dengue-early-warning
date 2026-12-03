@@ -22,6 +22,12 @@ take ~50 s while the free server wakes up).
 *Live data, 30 Nov 2026 — source data ends 7 Sep 2026, so forecasts are marked stale.*
 
 ## What it does
+**Timing limitation:** the API skips four recent reporting weeks. Under an origin-plus-four-weeks
+issue-date proxy, validation gives median effective lead times of −21, −14 and 0 days for the
+1-, 2- and 4-week horizons. These nominal horizons are measured from the input week, not today's
+date. This is a research demo; operational early-warning alerts are not validated.
+[Timing and alert backtest](docs/ALERT_VALIDATION.md).
+
 - Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
@@ -151,7 +157,7 @@ reports/  # charts and published results (CI-generated)
 ## Roadmap
 - v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — released 3 Dec 2026
 - v1.6: prediction intervals, not just point forecasts
-- v1.7: an alert level (low/medium/high), backtested against past outbreaks
+- v1.7: relative low/medium/high levels backtested locally; reporting-delay timing prevents early-warning adoption. [Plan](docs/ALERT_PLAN.md) · [diagnostics](docs/ALERT_VALIDATION.md).
 
 ## Licence
 [MIT](LICENSE)

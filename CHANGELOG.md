@@ -6,6 +6,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Offline v1.7 alert diagnostics: training-only relative thresholds, model/persistence
+  comparison, confusion counts and effective lead-time checks on 2016–2020. Under the
+  four-week reporting-delay proxy, no alerts precede target-week start; no alert levels
+  are adopted or deployed.
+- Weekly data check flags unfinished reporting weeks and fails if one is older than the
+  4-week skip the API uses (#23).
+
 ## [1.5.0] - 2026-12-03
 ### Added
 - Weather block features (v1.4 variant A); the 4-week forecast now uses them (`v3a`). Rain anomaly
