@@ -29,3 +29,37 @@ def publication_lag(vintages: dict[pd.Timestamp, pd.DataFrame]) -> pd.DataFrame:
             raise ValueError(f"Vintage {published} contains weeks after its release date")
         rows.append({"published": pd.Timestamp(published), "newest_week": newest, "lag_days": lag})
     return pd.DataFrame(rows).sort_values("published").reset_index(drop=True)
+
+
+def tail_revisions(vintages: dict[pd.Timestamp, pd.DataFrame], tail_weeks: int = 4) -> pd.DataFrame:
+    """Were the newest weeks of each release changed by the latest release?
+
+    For every release except the latest, take its last `tail_weeks` reporting weeks and
+    compare each area's count with the latest release's count for the same area and week.
+    If counts often go UP later, recent weeks are incomplete when published and the API's
+    skip of recent weeks is needed. If they never change, a low count stays low forever.
+    Only area-weeks present in both releases are compared (area names can differ).
+    """
+    if len(vintages) < 2:
+        raise ValueError("Need at least two vintages to compare")
+    if tail_weeks < 1:
+        raise ValueError("tail_weeks must be at least 1")
+    ordered = sorted(vintages)
+    latest = vintages[ordered[-1]].groupby(["district", "start_date"])["cases"].sum()
+    rows = []
+    for published in ordered[:-1]:
+        data = vintages[published]
+        tail_starts = sorted(data["start_date"].unique())[-tail_weeks:]
+        tail = data[data["start_date"].isin(tail_starts)]
+        counts = tail.groupby(["district", "start_date"])["cases"].sum()
+        both = pd.concat([counts.rename("then"), latest.rename("latest")], axis=1, join="inner")
+        rows.append(
+            {
+                "published": pd.Timestamp(published),
+                "area_weeks_compared": len(both),
+                "area_weeks_changed": int((both["then"] != both["latest"]).sum()),
+                "cases_then": float(both["then"].sum()),
+                "cases_latest": float(both["latest"].sum()),
+            }
+        )
+    return pd.DataFrame(rows)
