@@ -27,6 +27,14 @@ REQUIRED_COLUMNS = ["year", "week", "start_date", "end_date", "district", "cases
 EXPECTED_AREAS = 26
 MAX_GAP_DAYS = 9
 GAP_START_YEAR = 2010
+# Incomplete-week guard (from the data-source audit): a week "looks incomplete" when at least
+# MIN_AREAS_DROPPED areas report under DROP_RATIO of their own median of the 4 weeks before.
+# Since 2010 that happened in 5 of 857 weeks (0.6%), e.g. March 2020 (COVID disruption).
+DROP_RATIO = 0.25
+MIN_LEVEL = 20  # ignore areas whose recent median is under 20 cases (too small to judge)
+MIN_AREAS_DROPPED = 5
+SCAN_WEEKS = 12
+RECENT_WEEKS = CONFIG["data"]["recent_weeks"]  # the API already skips these newest weeks
 
 
 def validate(df: pd.DataFrame) -> list[str]:
@@ -82,6 +90,35 @@ def validate(df: pd.DataFrame) -> list[str]:
     return problems
 
 
+def incomplete_weeks(df: pd.DataFrame) -> list[pd.Timestamp]:
+    """Recent reporting weeks where many areas suddenly report far fewer cases than usual.
+
+    For each area and week, compare the count with that area's median of the 4 weeks before.
+    A 75% drop in one area happens naturally now and then; the same drop in at least
+    MIN_AREAS_DROPPED areas in one week is the signature of reports that are not complete yet.
+    Only the newest SCAN_WEEKS weeks are checked. Returns those weeks' start dates, oldest first.
+    """
+    counts = df.pivot_table(index="start_date", columns="district", values="cases", aggfunc="sum")
+    counts = counts.sort_index()
+    level = counts.shift(1).rolling(4).median()
+    dropped = (counts < DROP_RATIO * level) & (level >= MIN_LEVEL)
+    per_week = dropped.sum(axis=1).iloc[-SCAN_WEEKS:]
+    return [pd.Timestamp(week) for week in per_week[per_week >= MIN_AREAS_DROPPED].index]
+
+
+def weeks_outside_skip(df: pd.DataFrame, flagged: list[pd.Timestamp]) -> list[pd.Timestamp]:
+    """Flagged weeks older than the newest RECENT_WEEKS weeks.
+
+    The API never forecasts from the newest RECENT_WEEKS weeks, so an incomplete week there is
+    expected. A flagged week before that window would feed straight into today's forecasts.
+    """
+    weeks = sorted(pd.to_datetime(df["start_date"]).unique())
+    if len(weeks) <= RECENT_WEEKS:
+        return []  # every week is inside the skip
+    first_skipped = pd.Timestamp(weeks[-RECENT_WEEKS])
+    return [week for week in flagged if week < first_skipped]
+
+
 def data_age_weeks(df: pd.DataFrame, today: date) -> int:
     """Whole weeks between the newest reporting week and today."""
     newest = pd.to_datetime(df["start_date"]).max()
@@ -89,7 +126,12 @@ def data_age_weeks(df: pd.DataFrame, today: date) -> int:
 
 
 def build_summary(
-    df: pd.DataFrame, problems: list[str], age: int, old_hash: str | None, new_hash: str
+    df: pd.DataFrame,
+    problems: list[str],
+    age: int,
+    old_hash: str | None,
+    new_hash: str,
+    flagged: list[pd.Timestamp] | None = None,
 ) -> str:
     """Markdown summary of the check, for $GITHUB_STEP_SUMMARY or the terminal."""
     hash_changed = (
@@ -103,12 +145,18 @@ def build_summary(
         f"- newest week: {pd.to_datetime(df['start_date']).max().date()}",
         f"- age: {age} week(s)",
         f"- hash changed: {hash_changed}",
+        f"- incomplete-looking weeks: {format_weeks(flagged or [])}",
         f"- problems: {len(problems)}",
     ]
     if problems:
         lines.append("")
         lines.extend(f"- {p}" for p in problems)
     return "\n".join(lines) + "\n"
+
+
+def format_weeks(weeks: list[pd.Timestamp]) -> str:
+    """e.g. '2026-08-17, 2026-08-24', or 'none'."""
+    return ", ".join(str(week.date()) for week in weeks) or "none"
 
 
 def write_step_summary(summary: str) -> None:
@@ -135,6 +183,13 @@ def main() -> int:
         df = rda_to_csv(rda_path, csv_path)
 
         problems = validate(df)
+        flagged = incomplete_weeks(df)
+        at_risk = weeks_outside_skip(df, flagged)
+        if at_risk:
+            problems.append(
+                f"week(s) {format_weeks(at_risk)} look incomplete but are older than the "
+                f"{RECENT_WEEKS}-week skip, so today's forecasts use them"
+            )
         age = data_age_weeks(df, date.today())
 
         new_hash = sha256(rda_path)
@@ -144,7 +199,7 @@ def main() -> int:
             record = json.loads(provenance_path.read_text(encoding="utf-8"))
             old_hash = record.get("data", {}).get("dengue_rda_sha256")
 
-        summary = build_summary(df, problems, age, old_hash, new_hash)
+        summary = build_summary(df, problems, age, old_hash, new_hash, flagged)
         write_step_summary(summary)
 
         for problem in problems:

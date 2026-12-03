@@ -7,6 +7,12 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Offline v1.7 alert diagnostics: training-only relative thresholds, model/persistence
+  comparison, confusion counts and effective lead-time checks on 2016–2020. Under the
+  four-week reporting-delay proxy, no alerts precede target-week start; no alert levels
+  are adopted or deployed.
+- Weekly data check flags unfinished reporting weeks and fails if one is older than the
+  4-week skip the API uses (#23).
 - Isolated Linux interval-validation workflow with environment/input hashes and public
   input snapshots in a 30-day artifact. Reference run 46941158554 confirms all three
   horizons fail the fixed rolling-calibration screen; intervals remain unadopted.
@@ -19,8 +25,11 @@ All notable changes to this project are listed here. The format follows
 - Offline v1.6 interval validation: 10th/90th-percentile models, training-only historical-range
   baseline, coverage/width/interval-score metrics and per-area diagnostics on 2016–2020 only.
   No interval models or endpoints are deployed; see `docs/INTERVAL_PLAN.md`.
+- Data source audit (`python -m src.audit_source`): releases arrive 41–427 days after
+  their newest week (median 75); 8 of 1,428 recent area-weeks changed between releases,
+  all blanks filled in later. See docs/DATA_AUDIT.md.
 
-## [1.5.0] - Unreleased
+## [1.5.0] - 2026-12-03
 ### Added
 - Weather block features (v1.4 variant A); the 4-week forecast now uses them (`v3a`). Rain anomaly
   features (v1.4 variant B) were evaluated but are not served, computed per CV fold from training

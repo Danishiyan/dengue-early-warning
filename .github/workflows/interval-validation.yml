@@ -1,14 +1,6 @@
 name: Interval validation
 
 on:
-  push:
-    branches: [feat/prediction-intervals]
-    paths:
-      - '.github/workflows/interval-validation.yml'
-      - 'src/**'
-      - 'tests/test_intervals.py'
-      - 'configs/**'
-      - 'requirements*.txt'
   workflow_dispatch:
 
 permissions:

@@ -193,6 +193,12 @@ Variant B (rain anomalies) was evaluated at every horizon but never selected ove
 - No personal data is used; all data is aggregated counts per area and week.
 
 ## Limitations and next steps
+- **Nominal horizon is not operational warning lead.** The API skips four recent reporting
+  weeks. An origin-plus-28-days issue proxy yields −21/−14/0 days median lead to target-week
+  start at 1/2/4 weeks on the 2016–2020 alert validation. No evaluated high alerts arrived
+  before target-week start under that proxy. Actual availability can be later; no historical
+  as-of vintages are available. See [alert diagnostics](ALERT_VALIDATION.md). Operational
+  alerts require a separately validated data-availability/nowcasting or horizon design.
 - The v1.2 weather features did not pass the rule at any horizon (v1.5.0 later adopted different weather features at 4 weeks); for v1.2 the canonical CI numbers are decisive (largest gain 2.30% at 4
   weeks, but only 2 of 5 years, against a 2%-and-3-of-5 bar). Three cross-validation issues (a leak, a rounding
   assumption, then early-stopping variance amplifying a cross-platform floating-point difference) each flipped
