@@ -127,7 +127,7 @@ curl http://localhost:8000/forecast/colombo
   "data_age_weeks": 11,
   "stale": true,
   "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
-  "model_version": "1.5.0 (v1 features)"
+  "model_version": "1.6.0 (v1 features)"
 }
 ```
 

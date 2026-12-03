@@ -122,7 +122,7 @@ def test_old_forecast_is_marked_stale(monkeypatch):
     assert body["stale"] is True
     assert body["warning"] is not None
     assert body["data_age_weeks"] > 6
-    assert "1.5.0" in body["model_version"]
+    assert "1.6.0" in body["model_version"]
 
 
 def test_fresh_forecast_is_not_stale(monkeypatch):
