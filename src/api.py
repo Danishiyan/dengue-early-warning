@@ -200,7 +200,7 @@ def load_provenance() -> dict:
 
 @app.get("/", response_class=FileResponse)
 def home() -> FileResponse:
-    """The dashboard home page (piece 2 builds the real page)."""
+    """Serve the dashboard home page."""
     return FileResponse(STATIC_DIR / "index.html")
 
 
