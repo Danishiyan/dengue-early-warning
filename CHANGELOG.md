@@ -13,6 +13,21 @@ All notable changes to this project are listed here. The format follows
   are adopted or deployed.
 - Weekly data check flags unfinished reporting weeks and fails if one is older than the
   4-week skip the API uses (#23).
+- Isolated Linux interval-validation workflow with environment/input hashes and public
+  input snapshots in a 30-day artifact. Reference run 46941158554 confirms all three
+  horizons fail the fixed rolling-calibration screen; intervals remain unadopted.
+- Offline rolling calibration with a fixed 26-week window, explicit label-availability
+  filtering and prewritten coverage/width/score screening. No horizon passed all gates
+  in local validation; no intervals are adopted or deployed.
+- Optional previous-year split calibration for offline interval validation, with target-date
+  purging at both boundaries and a finite-sample widening correction. Local diagnostics show
+  unstable coverage; interval adoption remains deferred.
+- Offline v1.6 interval validation: 10th/90th-percentile models, training-only historical-range
+  baseline, coverage/width/interval-score metrics and per-area diagnostics on 2016–2020 only.
+  No interval models or endpoints are deployed; see `docs/INTERVAL_PLAN.md`.
+- Data source audit (`python -m src.audit_source`): releases arrive 41–427 days after
+  their newest week (median 75); 8 of 1,428 recent area-weeks changed between releases,
+  all blanks filled in later. See docs/DATA_AUDIT.md.
 
 ## [1.5.0] - 2026-12-03
 ### Added

@@ -157,7 +157,7 @@ reports/  # charts and published results (CI-generated)
 
 ## Roadmap
 - v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — released 3 Dec 2026
-- v1.6: prediction intervals, not just point forecasts
+- v1.6: prediction intervals — initial raw/static/rolling experiments reproduced on Linux; all horizons fail the predefined rolling screen, so intervals remain unadopted. [Plan](docs/INTERVAL_PLAN.md) · [local diagnostics](docs/INTERVAL_VALIDATION.md) · [Linux reference results](docs/INTERVAL_LINUX.md). API still returns point forecasts only.
 - v1.7: relative low/medium/high levels backtested locally; reporting-delay timing prevents early-warning adoption. [Plan](docs/ALERT_PLAN.md) · [diagnostics](docs/ALERT_VALIDATION.md).
 - Data source audit (research): releases arrive 41–427 days after their newest week (median 75) and the newest weeks are rarely corrected, so operational early warning needs a faster data source. [Audit](docs/DATA_AUDIT.md).
 
