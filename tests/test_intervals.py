@@ -239,11 +239,11 @@ def screening_tables():
 
 def test_screen_requires_all_criteria_even_if_mean_coverage_passes():
     summary, areas = screening_tables()
-    assert intervals.screen_rolling(summary, areas).candidate.all()
+    assert intervals.screen_rolling(summary, areas, {"A"}).candidate.all()
     summary.loc[
         (summary.horizon == 4) & (summary.method == "rolling") & (summary.year == 2017), "coverage"
     ] = 0.6
-    decision = intervals.screen_rolling(summary, areas).set_index("horizon").loc[4]
+    decision = intervals.screen_rolling(summary, areas, {"A"}).set_index("horizon").loc[4]
     assert not decision.candidate and not decision.year_coverage_ok
 
 
@@ -253,7 +253,7 @@ def test_screen_rejects_empty_outbreaks_and_wide_ranges():
         np.nan
     )
     summary.loc[(summary.horizon == 2) & (summary.method == "rolling"), "mean_width"] = 16.0
-    result = intervals.screen_rolling(summary, areas).set_index("horizon")
+    result = intervals.screen_rolling(summary, areas, {"A"}).set_index("horizon")
     assert not result.loc[1, "outbreak_coverage_ok"]
     assert not result.loc[2, "width_ok"]
     assert result.loc[4, "candidate"]
@@ -262,11 +262,17 @@ def test_screen_rejects_empty_outbreaks_and_wide_ranges():
 def test_screen_rejects_incomplete_area_years():
     summary, areas = screening_tables()
     with pytest.raises(ValueError, match="every validation year for each area"):
-        intervals.screen_rolling(summary, areas.iloc[1:])
+        intervals.screen_rolling(summary, areas.iloc[1:], {"A"})
 
 
 def test_screen_rejects_nonfinite_year_metrics():
     summary, areas = screening_tables()
     summary.loc[0, "coverage"] = np.nan
     with pytest.raises(ValueError, match="finite result"):
-        intervals.screen_rolling(summary, areas)
+        intervals.screen_rolling(summary, areas, {"A"})
+
+
+def test_screen_rejects_a_missing_area():
+    summary, areas = screening_tables()
+    with pytest.raises(ValueError, match="missing: \\['B'\\]"):
+        intervals.screen_rolling(summary, areas, {"A", "B"})
