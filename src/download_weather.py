@@ -5,6 +5,7 @@ https://open-meteo.com/en/docs/historical-weather-api
 """
 
 import logging
+import time
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -25,6 +26,13 @@ RAW_CSV = CONFIG["paths"]["raw_csv"]
 # (the geocoder once placed Matara in Indonesia).
 SRI_LANKA_LAT = (5.8, 9.9)
 SRI_LANKA_LON = (79.5, 82.0)
+
+# Open-Meteo answers 429 when its free rate limit is hit (several builds in a row did this
+# on 4 Dec 2026 and the Render deploy failed). Wait and try again instead of failing at once.
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+ATTEMPTS = 4
+FIRST_WAIT_SECONDS = 30
+MAX_WAIT_SECONDS = 300
 
 
 def check_locations(locations: dict) -> None:
@@ -48,6 +56,34 @@ def check_area_names(locations: dict, raw_csv: Path = RAW_CSV) -> None:
         raise ValueError(f"Area names differ. No weather for: {missing}. Unknown: {extra}")
 
 
+def wait_seconds(response: requests.Response, attempt: int) -> float:
+    """How long to wait before the next try: the server's Retry-After if it gives one,
+    otherwise 30 s, 60 s, 120 s ... (exponential backoff), never more than MAX_WAIT_SECONDS."""
+    retry_after = response.headers.get("Retry-After", "")
+    if retry_after.isdigit():
+        return min(float(retry_after), MAX_WAIT_SECONDS)
+    return min(FIRST_WAIT_SECONDS * 2**attempt, MAX_WAIT_SECONDS)
+
+
+def get_with_retry(url: str, params: dict, sleep=time.sleep) -> requests.Response:
+    """GET that retries rate-limit (429) and server (5xx) errors, then raises if still failing."""
+    for attempt in range(ATTEMPTS):
+        response = requests.get(url, params=params, timeout=120)
+        if response.status_code not in RETRY_STATUSES or attempt == ATTEMPTS - 1:
+            break
+        wait = wait_seconds(response, attempt)
+        logger.warning(
+            "Weather API returned %d (try %d of %d); waiting %.0f s",
+            response.status_code,
+            attempt + 1,
+            ATTEMPTS,
+            wait,
+        )
+        sleep(wait)
+    response.raise_for_status()
+    return response
+
+
 def fetch_weather(locations: dict, end_date: date) -> pd.DataFrame:
     """Fetch all areas in one request; return one row per area per day."""
     areas = list(locations)
@@ -65,9 +101,7 @@ def fetch_weather(locations: dict, end_date: date) -> pd.DataFrame:
         params["start_date"],
         params["end_date"],
     )
-    response = requests.get(WEATHER["url"], params=params, timeout=120)
-    response.raise_for_status()
-    results = response.json()
+    results = get_with_retry(WEATHER["url"], params).json()
     if isinstance(results, dict):  # one location comes back as an object, not a list
         results = [results]
 
