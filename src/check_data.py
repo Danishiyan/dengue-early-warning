@@ -3,6 +3,11 @@
 Downloads the .rda to a temp folder (never touches data/raw), runs it through the same
 rda_to_csv conversion used by the pipeline, and reports problems without changing any
 tracked file. Meant to run on a schedule (.github/workflows/data-check.yml).
+
+It also compares the source file with the one the live service was trained on (the
+dengue_rda_sha256 in the service's /ready provenance). When the source has new data and
+passes every check, it sets the `redeploy` output, and the workflow asks Render to rebuild,
+which downloads the new data and retrains the model.
 """
 
 import json
@@ -14,6 +19,7 @@ from datetime import date
 from pathlib import Path
 
 import pandas as pd
+import requests
 
 from src.config import load_config
 from src.download_data import RAW_URL, download_rda, rda_to_csv
@@ -35,6 +41,8 @@ MIN_LEVEL = 20  # ignore areas whose recent median is under 20 cases (too small 
 MIN_AREAS_DROPPED = 5
 SCAN_WEEKS = 12
 RECENT_WEEKS = CONFIG["data"]["recent_weeks"]  # the API already skips these newest weeks
+LIVE_URL = CONFIG["deploy"]["live_url"]
+WEATHER_END = pd.Timestamp(CONFIG["weather"]["snapshot"]["end"])
 
 
 def validate(df: pd.DataFrame) -> list[str]:
@@ -119,6 +127,44 @@ def weeks_outside_skip(df: pd.DataFrame, flagged: list[pd.Timestamp]) -> list[pd
     return [week for week in flagged if week < first_skipped]
 
 
+def weather_gap(df: pd.DataFrame, weather_end: pd.Timestamp = WEATHER_END) -> str | None:
+    """A problem message when the newest dengue week starts after the weather snapshot ends.
+
+    Retraining then would leave the newest weeks without weather features, so the check
+    fails (and blocks the redeploy) until the snapshot is refreshed (docs/DATA.md).
+    """
+    newest = pd.to_datetime(df["start_date"]).max()
+    if newest <= weather_end:
+        return None
+    return (
+        f"newest dengue week {newest.date()} is after the weather snapshot's end "
+        f"{weather_end.date()}: refresh the snapshot before redeploying (docs/DATA.md)"
+    )
+
+
+def live_data_hash(url: str = LIVE_URL, get=requests.get) -> str | None:
+    """The dengue_rda_sha256 prefix the live service reports in /ready, or None if unknown.
+
+    The free server may be asleep, so allow a long timeout. Any failure returns None:
+    a check that can't reach the service must not trigger a redeploy on a guess.
+    """
+    try:
+        response = get(f"{url}/ready", timeout=120)
+        response.raise_for_status()
+        return response.json()["provenance"]["dengue_rda_sha256"] or None
+    except (requests.RequestException, KeyError, TypeError, ValueError) as error:
+        logger.warning("Could not read the live service's data hash: %s", error)
+        return None
+
+
+def needs_redeploy(new_hash: str, live_prefix: str | None) -> bool:
+    """True when the live service was trained on a different source file.
+
+    /ready shows only the first characters of the hash, so compare by prefix.
+    """
+    return live_prefix is not None and not new_hash.startswith(live_prefix)
+
+
 def data_age_weeks(df: pd.DataFrame, today: date) -> int:
     """Whole weeks between the newest reporting week and today."""
     newest = pd.to_datetime(df["start_date"]).max()
@@ -132,6 +178,8 @@ def build_summary(
     old_hash: str | None,
     new_hash: str,
     flagged: list[pd.Timestamp] | None = None,
+    live_hash: str | None = None,
+    redeploy: bool = False,
 ) -> str:
     """Markdown summary of the check, for $GITHUB_STEP_SUMMARY or the terminal."""
     hash_changed = (
@@ -146,6 +194,8 @@ def build_summary(
         f"- age: {age} week(s)",
         f"- hash changed: {hash_changed}",
         f"- incomplete-looking weeks: {format_weeks(flagged or [])}",
+        f"- live service data: {live_hash or 'unknown'}",
+        f"- redeploy requested: {'yes' if redeploy else 'no'}",
         f"- problems: {len(problems)}",
     ]
     if problems:
@@ -190,6 +240,9 @@ def main() -> int:
                 f"week(s) {format_weeks(at_risk)} look incomplete but are older than the "
                 f"{RECENT_WEEKS}-week skip, so today's forecasts use them"
             )
+        gap = weather_gap(df)
+        if gap:
+            problems.append(gap)
         age = data_age_weeks(df, date.today())
 
         new_hash = sha256(rda_path)
@@ -199,7 +252,12 @@ def main() -> int:
             record = json.loads(provenance_path.read_text(encoding="utf-8"))
             old_hash = record.get("data", {}).get("dengue_rda_sha256")
 
-        summary = build_summary(df, problems, age, old_hash, new_hash, flagged)
+        live_hash = live_data_hash()
+        redeploy = not problems and needs_redeploy(new_hash, live_hash)
+        if redeploy:
+            write_github_output("redeploy", "true")
+
+        summary = build_summary(df, problems, age, old_hash, new_hash, flagged, live_hash, redeploy)
         write_step_summary(summary)
 
         for problem in problems:

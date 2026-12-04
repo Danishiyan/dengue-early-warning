@@ -1,13 +1,17 @@
 """Tests for the weekly data-quality check."""
 
 import pandas as pd
+import requests
 
 from src.check_data import (
     RECENT_WEEKS,
     build_summary,
     data_age_weeks,
     incomplete_weeks,
+    live_data_hash,
+    needs_redeploy,
     validate,
+    weather_gap,
     weeks_outside_skip,
 )
 
@@ -128,3 +132,51 @@ def test_summary_lists_incomplete_weeks():
     summary = build_summary(df, [], 0, None, "abc", [newest])
     assert f"- incomplete-looking weeks: {newest.date()}" in summary
     assert "- incomplete-looking weeks: none" in build_summary(df, [], 0, None, "abc")
+
+
+class ReadyReply:
+    def __init__(self, body, status=200):
+        self.body, self.status_code = body, status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"{self.status_code} error")
+
+    def json(self):
+        return self.body
+
+
+def test_live_hash_is_read_from_ready():
+    body = {"provenance": {"dengue_rda_sha256": "3ea35dea037c"}}
+    assert live_data_hash("u", get=lambda url, timeout: ReadyReply(body)) == "3ea35dea037c"
+
+
+def test_unreachable_or_odd_service_gives_unknown():
+    def down(url, timeout):
+        raise requests.ConnectionError("asleep")
+
+    assert live_data_hash("u", get=down) is None
+    assert live_data_hash("u", get=lambda url, timeout: ReadyReply({}, 503)) is None
+    assert live_data_hash("u", get=lambda url, timeout: ReadyReply({"status": "ready"})) is None
+
+
+def test_redeploy_only_when_the_live_service_has_other_data():
+    new = "3ea35dea037c" + "0" * 52
+    assert not needs_redeploy(new, "3ea35dea037c")  # same file: nothing to do
+    assert needs_redeploy(new, "aaaaaaaaaaaa")  # source changed: retrain
+    assert not needs_redeploy(new, None)  # unknown: never redeploy on a guess
+
+
+def test_weather_gap_blocks_dengue_weeks_after_the_snapshot():
+    df = good_data()  # weeks in early 2010
+    assert weather_gap(df, pd.Timestamp("2026-11-28")) is None
+    message = weather_gap(df, pd.Timestamp("2010-01-10"))
+    assert message is not None and "refresh the snapshot" in message
+
+
+def test_summary_reports_live_data_and_redeploy():
+    df = good_data()
+    summary = build_summary(df, [], 0, None, "abc", None, "3ea35dea037c", True)
+    assert "- live service data: 3ea35dea037c" in summary
+    assert "- redeploy requested: yes" in summary
+    assert "- live service data: unknown" in build_summary(df, [], 0, None, "abc")

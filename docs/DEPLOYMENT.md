@@ -5,7 +5,7 @@ The same Docker image is deployed to **Render** (free web service, Singapore reg
 | | |
 |---|---|
 | **Live URL** | https://dengue-early-warning-lwgf.onrender.com/docs |
-| **Deploys** | Automatically on every merge to `main` (after CI passes on the PR) |
+| **Deploys** | Automatically on every merge to `main` (after CI passes on the PR), and when the weekly data check finds new source data (below) |
 | **Health check** | Render calls `GET /health` and only switches traffic to a new version that answers it |
 | **Port** | Read from the `PORT` variable the platform sets (8000 locally) |
 | **Free-tier limits** | 0.1 CPU, 512 MB RAM; sleeps after inactivity, so the first request can take ~50 s |
@@ -21,6 +21,20 @@ raw data to a temp folder, validates it (columns, dates, non-negative integer ca
 reporting gap over 9 days) and fails CI if anything is wrong; if the newest week is older than
 `freshness.max_data_age_weeks`, it opens or updates a "Data source is late" GitHub issue instead. Scheduled workflows
 only run from the default branch, so this runs every Monday from main.
+
+**Automatic refresh when new data arrives:** the model is trained inside the Docker build, so new
+weeks only reach the live forecasts when Render rebuilds. The same weekly check therefore also reads
+the live service's `/ready` provenance and compares its `dengue_rda_sha256` with the hash of the file
+it just downloaded. If they differ **and every check passed**, it calls a Render **deploy hook**, a
+private URL stored as the GitHub secret `RENDER_DEPLOY_HOOK_URL`, never in the code. Render rebuilds:
+it downloads the new data, retrains and switches over only after `/health` answers. It never
+redeploys on a guess: if the service can't be reached or a check fails, nothing is triggered. If the
+newest dengue week starts after the weather snapshot ends (`weather.snapshot.end`), the check fails
+and asks for a snapshot refresh first, so the model is never retrained without weather.
+
+One-time setup: Render → service → **Settings → Deploy Hook** → copy the URL → GitHub repo →
+**Settings → Secrets and variables → Actions → New repository secret** named `RENDER_DEPLOY_HOOK_URL`.
+Test it with **Actions → Data check → Run workflow** (it redeploys only if the data differ).
 
 ## Mobile view
 ![Dashboard on a 390px-wide phone screen](../reports/figures/13_dashboard_mobile.png)
