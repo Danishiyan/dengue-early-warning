@@ -25,11 +25,12 @@ COPY --chown=appuser:appuser src/ src/
 COPY --chown=appuser:appuser static/ static/
 USER appuser
 
-# Build-time pipeline: download dengue + weather data -> build features -> train model.
+# Build-time pipeline: download dengue data + the pinned weather snapshot -> build features ->
+# train model. (The snapshot comes from a GitHub release, not the rate-limited weather API.)
 # reports/ is excluded by .dockerignore, but train.py writes its CV results there.
 RUN mkdir -p reports \
     && python -m src.download_data \
-    && python -m src.download_weather \
+    && python -m src.weather_snapshot \
     && python -m src.features \
     && python -m src.train
 

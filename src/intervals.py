@@ -88,8 +88,13 @@ def rolling_margins(history, issue_times):
     return np.asarray(margins), np.asarray(counts)
 
 
-def screen_rolling(summary, areas):
-    """Apply the fixed engineering screen; this never authorizes adoption."""
+def screen_rolling(summary, areas, expected_areas):
+    """Apply the fixed engineering screen; this never authorizes adoption.
+
+    expected_areas: every district that was validated. Checking against it catches a district
+    that is missing from the per-area results entirely (a low-coverage area could otherwise
+    vanish and let the screen pass).
+    """
     decisions = []
     for horizon in HORIZONS:
         rolling = summary[(summary.horizon == horizon) & (summary.method == "rolling")]
@@ -105,6 +110,9 @@ def screen_rolling(summary, areas):
         ):
             raise ValueError("Screening requires one finite result per method/year")
         area_years = per_area.groupby("district").year.agg(set)
+        if set(area_years.index) != set(expected_areas):
+            missing = sorted(set(expected_areas) - set(area_years.index))
+            raise ValueError(f"Screening requires every expected area; missing: {missing}")
         if per_area.empty or any(years != set(VALIDATION_YEARS) for years in area_years):
             raise ValueError("Screening requires every validation year for each area")
         if (
@@ -239,10 +247,12 @@ def main():
     )
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=False)
-    summaries, areas = [], []
+    summaries, areas, expected_areas = [], [], set()
     for horizon in HORIZONS:
+        data = load_training_data(horizon)
+        expected_areas.update(data["district"].unique())
         summary, by_area = validate_horizon(
-            load_training_data(horizon), horizon, calibrate=args.calibrate, rolling=args.rolling
+            data, horizon, calibrate=args.calibrate, rolling=args.rolling
         )
         summaries.append(summary)
         areas.append(by_area)
@@ -251,7 +261,7 @@ def main():
     area_results = pd.concat(areas, ignore_index=True)
     area_results.to_csv(args.output_dir / "interval_areas.csv", index=False)
     if args.rolling:
-        decisions = screen_rolling(summary, area_results)
+        decisions = screen_rolling(summary, area_results, expected_areas)
         decisions.to_csv(args.output_dir / "interval_screen.csv", index=False)
         print(decisions.to_string(index=False))
     print(

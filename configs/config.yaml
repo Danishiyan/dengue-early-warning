@@ -48,6 +48,11 @@ rate_limit:
 # each checked by hand (the geocoder first placed Matara in Indonesia).
 weather:
   url: https://archive-api.open-meteo.com/v1/archive
+  # Builds (Docker, CI) use this pinned copy instead of calling Open-Meteo, whose free quota
+  # made deploys fail with HTTP 429 (4 Dec 2026). Refresh: see src/weather_snapshot.py.
+  snapshot:
+    url: https://github.com/Danishiyan/dengue-early-warning/releases/download/weather-2026-11-28/weather_daily.csv
+    sha256: 519a64906a70596ee4bc31d7147a142fe3560b478542c1900e8f6d88be385490   # 2009-10-01 to 2026-11-28
   start_date: "2009-10-01"   # a few months before 2010 so early lags are filled
   window_weeks: 4            # weather features sum/average blocks of 4 weeks
   variables: [precipitation_sum, temperature_2m_mean, relative_humidity_2m_mean]

@@ -86,8 +86,8 @@ Solid arrows show data flow (labelled with the script that runs each step); dash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
-python -m src.download_data && python -m src.download_weather && python -m src.features
-python -m src.train
+python -m src.download_data && python -m src.weather_snapshot && python -m src.features
+python -m src.train   # weather_snapshot = the pinned weather copy; download_weather fetches fresh data
 python -m pytest -v
 
 uvicorn src.api:app --reload        # http://127.0.0.1:8000/docs
