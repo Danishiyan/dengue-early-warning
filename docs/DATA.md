@@ -12,3 +12,11 @@
 The data is **not stored in this repo**. `python -m src.download_data` (see **Run it yourself** above) downloads it:
 `data/raw/srilanka_weekly_data.rda` (original) → `data/raw/dengue_weekly.csv` (tidy CSV). `python -m src.download_weather`
 adds `data/external/weather_daily.csv` (26 areas x daily weather).
+
+**Pinned weather snapshot.** Builds (the Docker image and CI) do not call Open-Meteo: its free
+quota made the v1.6.0 deploy fail with HTTP 429. They run `python -m src.weather_snapshot`, which
+downloads a fixed copy of `weather_daily.csv` (2009-10-01 to 2026-11-28) from the GitHub release
+`weather-2026-11-28` and refuses it unless its SHA-256 matches the value in `configs/config.yaml`.
+Every build therefore uses exactly the same weather input. To refresh: run
+`python -m src.download_weather`, publish the CSV as a new release asset, and update
+`weather.snapshot` (url and sha256) in the config. Weather data: Open-Meteo, CC BY 4.0.

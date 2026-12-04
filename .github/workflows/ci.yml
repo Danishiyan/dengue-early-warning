@@ -44,7 +44,7 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Build data and model (needed by the API tests)
-        run: python -m src.download_data && python -m src.download_weather && python -m src.features && python -m src.train
+        run: python -m src.download_data && python -m src.weather_snapshot && python -m src.features && python -m src.train
       - name: Run tests
         run: python -m pytest -v
 
@@ -64,7 +64,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Reproduce published results (canonical environment = same settings as the Docker image)
         run: |
-          python -m src.download_data && python -m src.download_weather && python -m src.features
+          python -m src.download_data && python -m src.weather_snapshot && python -m src.features
           python -m src.baselines && python -m src.train && python -m src.evaluate && python -m src.experiment
           python -m src.weather_followup select
           python --version > reports/environment.txt && pip freeze >> reports/environment.txt

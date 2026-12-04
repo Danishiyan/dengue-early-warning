@@ -38,7 +38,7 @@ jobs:
       - name: Build inputs without running weather selection or final tests
         run: |
           python -m src.download_data
-          python -m src.download_weather
+          python -m src.weather_snapshot
           python -m src.features
       - name: Record input and environment identity
         run: |
