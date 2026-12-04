@@ -78,7 +78,7 @@ Solid arrows show data flow (labelled with the script that runs each step); dash
 - Fixed a cloud build that froze for 16 minutes (OpenMP thread oversubscription in a small container) — now ~1.5 minutes — [story](docs/DEPLOYMENT.md).
 - Decision rules (adopt weather? which baseline wins?) are written down before each experiment runs, and later corrections are labelled as corrections — [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 - Published numbers come from one canonical CI environment, not whichever machine happened to train the model — [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
-- Every forecast carries a staleness flag; training records data/code/environment provenance exposed by `/ready`. A separate weekly job checks source-data quality and freshness — [details](docs/MODEL_CARD.md#operations-v13).
+- Every forecast carries a staleness flag; training records data/code/environment provenance exposed by `/ready`. A separate weekly job checks source-data quality and freshness and, when the source publishes new weeks, triggers an automatic retrain and redeploy — [details](docs/DEPLOYMENT.md).
 - Automated tests, CI on pull requests to `main` and pushes to `main`, a Docker container smoke test, a per-IP rate limit and a written rollback procedure — [docs/ROLLBACK.md](docs/ROLLBACK.md). Run `python -m pytest -q` for the current test count.
 
 ## Quick start

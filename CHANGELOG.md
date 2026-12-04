@@ -5,6 +5,11 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- The weekly data check compares the source data with what the live service was trained on
+  (`/ready` provenance) and, when it changed and every check passed, triggers a Render deploy
+  hook so the live forecasts retrain on the new weeks automatically. It also fails if the
+  newest dengue week is after the pinned weather snapshot ends (`docs/DEPLOYMENT.md`).
 ### Fixed
 - Weather downloads retry rate-limit (429) and server errors, respecting `Retry-After` (#26).
 - Builds (Docker image and CI) use a pinned, SHA-256-checked weather snapshot from a GitHub

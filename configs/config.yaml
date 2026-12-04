@@ -37,6 +37,11 @@ model:
 logging:
   level: INFO   # DEBUG shows more detail, WARNING shows only problems
 
+# The weekly data check compares the source data with what the live service was trained on
+# (its /ready provenance) and asks Render to redeploy when they differ (docs/DEPLOYMENT.md).
+deploy:
+  live_url: https://dengue-early-warning-lwgf.onrender.com
+
 freshness:
   max_data_age_weeks: 6   # input data older than this marks forecasts as stale (decided before v1.3.0)
 
@@ -53,6 +58,7 @@ weather:
   snapshot:
     url: https://github.com/Danishiyan/dengue-early-warning/releases/download/weather-2026-11-28/weather_daily.csv
     sha256: 519a64906a70596ee4bc31d7147a142fe3560b478542c1900e8f6d88be385490   # 2009-10-01 to 2026-11-28
+    end: "2026-11-28"    # last day in the snapshot; newer dengue weeks need a refresh first
   start_date: "2009-10-01"   # a few months before 2010 so early lags are filled
   window_weeks: 4            # weather features sum/average blocks of 4 weeks
   variables: [precipitation_sum, temperature_2m_mean, relative_humidity_2m_mean]

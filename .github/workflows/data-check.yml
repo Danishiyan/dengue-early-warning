@@ -40,3 +40,17 @@ jobs:
           else
             gh issue comment "$number" --repo "${{ github.repository }}" --body-file data-check-summary.md
           fi
+      - name: Redeploy the live service when the source has new data
+        # check_data sets "redeploy" only when every check passed and the live service
+        # (/ready provenance) was trained on a different source file. The Render deploy hook
+        # rebuilds the image, which downloads the new data and retrains the model.
+        if: steps.check.outputs.redeploy == 'true'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set, so no redeploy was requested"
+            exit 0
+          fi
+          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Redeploy requested: Render is rebuilding with the new data." >> "$GITHUB_STEP_SUMMARY"
