@@ -5,6 +5,14 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+- Weather downloads retry rate-limit (429) and server errors, respecting `Retry-After` (#26).
+- Builds (Docker image and CI) use a pinned, SHA-256-checked weather snapshot from a GitHub
+  release instead of the Open-Meteo API, whose free quota made the v1.6.0 deploy fail with
+  HTTP 429. Every build now uses the same weather input (`docs/DATA.md`).
+- The weekly data check now attaches its report to the "Data source is late" issue; each
+  workflow step has its own summary file, so the issue body was empty before.
+- The interval screen fails if any validated area is missing from the per-area results.
 
 ## [1.6.0] - 2026-12-04
 ### Added
