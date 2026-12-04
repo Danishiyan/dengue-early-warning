@@ -1,4 +1,4 @@
-# v1.7 alert validation — local diagnostic
+# Alert validation — local diagnostic (research, released in v1.6.0)
 
 3 Dec 2026. Branch `feat/alert-backtest`, based on v1.5 commit `66f84cf`, independently
 of the interval research branch. Rules committed before evaluation as `1f83018` in
@@ -71,7 +71,7 @@ costs with domain input. No medical safety thresholds are established here.
 
 Next: Linux reproduction of this fixed diagnostic, then consolidate the portfolio
 story and release documentation. v1.5 is still subject to post-hackathon approval;
-PR #15 and the interval draft are untouched. Do not claim v1.7 is deployed.
+PR #15 and the interval draft are untouched. Do not claim alerts are deployed.
 
 ## Technical work record
 

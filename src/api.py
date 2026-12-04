@@ -22,7 +22,7 @@ STATIC_DIR = PROJECT_ROOT / "static"
 logger = logging.getLogger(__name__)
 
 FRESHNESS = load_config()["freshness"]
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.7.0"
 
 app = FastAPI(
     title="Sri Lanka Dengue Early Warning",

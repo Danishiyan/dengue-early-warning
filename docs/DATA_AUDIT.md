@@ -6,7 +6,7 @@ Branch `research/source-audit`.
 ## Question
 
 The API skips the newest four reporting weeks because "recent counts are still being
-reported" (`data.recent_weeks: 4`), and the v1.7 alert backtest assumed data is usable
+reported" (`data.recent_weeks: 4`), and the alert backtest assumed data is usable
 28 days after a week starts. Neither assumption had been measured. Two questions:
 
 1. **Publication lag:** how old is the newest week in each release when it is published?
@@ -92,7 +92,7 @@ differ, so this is a sanity check, not an exact reconciliation.
    they enter future training data as if they were complete. Nothing guards against this yet.
 3. **Publication lag, not the four-week rule, is what blocks early warning.** With a median
    lag of 75 days, every 1-, 2- or 4-week forecast targets a week that has already passed
-   when the data arrives. The v1.7 alert diagnostic assumed only 28 days, so it understated
+   when the data arrives. The alert diagnostic assumed only 28 days, so it understated
    the problem. The live app is a forecasting research demo, not an operational
    early-warning system.
 
