@@ -1,4 +1,4 @@
-# v1.7 alert backtest plan
+# Alert backtest plan (research, released in v1.6.0)
 
 Written 3 Dec 2026 before alert results. Offline research only; no operational
 alerts or health advice. Based on v1.5 commit `66f84cf`; draft PR #15 is unchanged.

@@ -127,7 +127,7 @@ curl http://localhost:8000/forecast/colombo
   "data_age_weeks": 11,
   "stale": true,
   "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
-  "model_version": "1.6.0 (v1 features)"
+  "model_version": "1.7.0 (v1 features)"
 }
 ```
 
@@ -157,9 +157,10 @@ reports/  # charts and published results (CI-generated)
 
 ## Roadmap
 - v1.5: weather follow-up release (4-week weather blocks passed the adoption rule) — released 3 Dec 2026
-- v1.6: prediction intervals — initial raw/static/rolling experiments reproduced on Linux; all horizons fail the predefined rolling screen, so intervals remain unadopted. [Plan](docs/INTERVAL_PLAN.md) · [local diagnostics](docs/INTERVAL_VALIDATION.md) · [Linux reference results](docs/INTERVAL_LINUX.md). API still returns point forecasts only.
-- v1.7: relative low/medium/high levels backtested locally; reporting-delay timing prevents early-warning adoption. [Plan](docs/ALERT_PLAN.md) · [diagnostics](docs/ALERT_VALIDATION.md).
-- Data source audit (research): releases arrive 41–427 days after their newest week (median 75) and the newest weeks are rarely corrected, so operational early warning needs a faster data source. [Audit](docs/DATA_AUDIT.md).
+- Prediction intervals (research, in v1.6.0) — initial raw/static/rolling experiments reproduced on Linux; all horizons fail the predefined rolling screen, so intervals remain unadopted. [Plan](docs/INTERVAL_PLAN.md) · [local diagnostics](docs/INTERVAL_VALIDATION.md) · [Linux reference results](docs/INTERVAL_LINUX.md). API still returns point forecasts only.
+- Alert levels (research, in v1.6.0): relative low/medium/high levels backtested locally; reporting-delay timing prevents early-warning adoption. [Plan](docs/ALERT_PLAN.md) · [diagnostics](docs/ALERT_VALIDATION.md).
+- Data source audit (research, in v1.6.0): releases arrive 41–427 days after their newest week (median 75) and the newest weeks are rarely corrected, so operational early warning needs a faster data source. [Audit](docs/DATA_AUDIT.md).
+- v1.7: auto-refresh — builds use a pinned, checksum-verified weather snapshot, and the weekly data check retrains and redeploys the live service when the source publishes new data — released 4 Dec 2026. [Details](docs/DEPLOYMENT.md)
 
 ## Licence
 [MIT](LICENSE)

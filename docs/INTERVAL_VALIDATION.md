@@ -194,7 +194,7 @@ forecasts, and no interval model files, version bump or deployment were produced
 
 Before reopening interval development, use independent methodological review and
 new data or a separately justified design. Canonical Linux reproduction remains
-outstanding; local results alone cannot authorize adoption. v1.7 alert work must
+outstanding; local results alone cannot authorize adoption. Alert work must
 have its own backtesting plan and must not claim calibrated outbreak probabilities
 from these rejected ranges. The v1.5 release remains subject to PR #15's existing
 post-hackathon approval gate.

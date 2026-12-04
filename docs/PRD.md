@@ -53,4 +53,5 @@ Dengue is reported weekly for 26 health areas in Sri Lanka (25 districts + Kalmu
 | v1.4.0 | ✅ Dashboard: tile map of all 26 areas (+1/+2/+4 weeks), data-freshness strip, `GET /forecasts` batch endpoint |
 | v1.5.0 | ✅ Weather follow-up (4-week weather blocks, pre-registered): passed at 4 weeks only, so the 4-week forecast serves v3a; 1 and 2 weeks stay v1 |
 | v1.6.0 | ✅ Research results, none adopted: prediction intervals failed the pre-registered screen; alert backtest showed no warning lead under the 4-week reporting delay; data-source audit (publication lag median 75 days); weekly check for unfinished reporting weeks |
+| v1.7.0 | ✅ Auto-refresh: builds use a pinned, checksum-verified weather snapshot (no rate-limited API at deploy time); the weekly data check retrains and redeploys the live service when the source publishes new data |
 | Next | A faster data source — needed before alerts or intervals can be useful |
