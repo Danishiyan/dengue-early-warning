@@ -19,7 +19,7 @@ take ~50 s while the free server wakes up).
 
 ![Live dashboard: dengue forecast map for 26 Sri Lankan health areas](reports/figures/12_dashboard_desktop.png)
 
-*Live data, 30 Nov 2026 — source data ends 7 Sep 2026, so forecasts are marked stale.*
+*Live data, 4 Dec 2026 (v1.7.0) — source data ends 7 Sep 2026, so forecasts are marked stale.*
 
 ## What it does
 **Timing limitation:** the API skips four recent reporting weeks. Under an origin-plus-four-weeks
@@ -31,7 +31,7 @@ date. This is a research demo; operational early-warning alerts are not validate
 - Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
-- Retrains automatically: the Docker build downloads fresh data and retrains the model before every deploy.
+- Keeps itself up to date: every deploy downloads the latest case data and a pinned, checksum-verified weather snapshot, then retrains; a weekly check triggers a redeploy when the source publishes new weeks.
 
 ## Results
 Average MAE 2021–2025, cases per area per week (lower is better). Published numbers come from one canonical
@@ -59,7 +59,7 @@ On outbreak weeks, the served configurations have 2.2% / −4.7% / 11.0% lower M
 flowchart TD
     A["MoH weekly data (.rda)"] -->|download_data.py| B[("dengue_weekly.csv")]
     B -->|features.py| C[("features.csv")]
-    W["Open-Meteo daily weather"] -->|download_weather.py| X[("weather_daily.csv")]
+    W["Open-Meteo weather: pinned snapshot (GitHub release)"] -->|weather_snapshot.py: SHA-256 check| X[("weather_daily.csv")]
     X -->|features.py: weather blocks for 4-week model| C
     C -->|baselines.py| D["Baselines: MAE 11.34"]
     C -->|train.py| E["Gradient boosting: one model per horizon"]
@@ -67,6 +67,7 @@ flowchart TD
     F --> G["FastAPI service"]
     G --> H["Docker image"]
     H -->|auto-deploy from main| R["Render (live)"]
+    K["Weekly data check (GitHub Actions)"] -->|deploy hook when the source has new weeks| R
     H -.->|planned| I["Azure Container Apps"]
     J["GitHub Actions CI: lint, test, build"] -.-> H
 ```
