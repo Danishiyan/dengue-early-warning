@@ -68,11 +68,10 @@ flowchart TD
     G --> H["Docker image"]
     H -->|auto-deploy from main| R["Render (live)"]
     K["Weekly data check (GitHub Actions)"] -->|deploy hook when the source has new weeks| R
-    H -.->|planned| I["Azure Container Apps"]
     J["GitHub Actions CI: lint, test, build"] -.-> H
 ```
 
-Solid arrows show data flow (labelled with the script that runs each step); dashed arrows are planned work or checks.
+Solid arrows show data flow (labelled with the script that runs each step); dashed arrows are checks.
 
 ## Engineering highlights
 - Found and fixed a cross-validation leak that let late-year rows train on labels inside the test year — [write-up](docs/MODEL_CARD.md#correction-v121).
