@@ -1,17 +1,21 @@
-# dengue-early-warning
+# Dengue case forecasting for Sri Lanka (research demo)
 
 [![CI](https://github.com/Danishiyan/dengue-early-warning/actions/workflows/ci.yml/badge.svg)](https://github.com/Danishiyan/dengue-early-warning/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Danishiyan/dengue-early-warning)](https://github.com/Danishiyan/dengue-early-warning/releases/latest)
 [![Licence](https://img.shields.io/github/license/Danishiyan/dengue-early-warning)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/downloads/release/python-3120/)
 
-Forecasts dengue cases 1, 2 and 4 weeks ahead for Sri Lanka's 26 health areas, from weekly
-Ministry of Health case data. Built as a decision-support demo for health planners — not an
-official Ministry of Health tool.
+Forecasts weekly dengue cases 1, 2 and 4 weeks ahead for Sri Lanka's 26 health areas from
+Ministry of Health case data, and serves them through a live API and dashboard. This is a
+research demo, not an early-warning system: public case data arrives a median of 75 days late,
+and the alert backtest found no timely alerts. It is not an official Ministry of Health tool.
+The repo keeps its original name so existing links still work.
 
 ## Why it matters
 Dengue is one of Sri Lanka's biggest public-health problems. Outbreaks follow rain and
-temperature with a delay of a few weeks, so earlier forecasts give health teams time to act.
+temperature with a delay of a few weeks, so forecasts could give health teams time to act,
+but only if case data arrived much faster. This project measures how far today's public data
+allows that, and where the model beats a simple "repeat last week" forecast.
 
 **🌐 Live demo:** [dengue-early-warning-lwgf.onrender.com](https://dengue-early-warning-lwgf.onrender.com/) —
 API docs: [/docs](https://dengue-early-warning-lwgf.onrender.com/docs) (first request after a quiet period can
