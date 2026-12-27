@@ -25,7 +25,13 @@ COPY --chown=appuser:appuser src/ src/
 COPY --chown=appuser:appuser static/ static/
 USER appuser
 
-# Build-time pipeline: download dengue data + the pinned weather snapshot -> build features ->
+# Fetch the case data with ADD, not inside the RUN below. Docker reuses a cached RUN when its
+# text is unchanged, even if the file behind the URL is new, so a redeploy kept the old data.
+# ADD checks the file itself: new data -> the pipeline runs again, same data -> cache is used.
+RUN mkdir -p data/raw
+ADD --chown=appuser:appuser https://raw.githubusercontent.com/thiyangt/denguedatahub/main/data/srilanka_weekly_data.rda data/raw/
+
+# Build-time pipeline: dengue data (above) + the pinned weather snapshot -> build features ->
 # train model. (The snapshot comes from a GitHub release, not the rate-limited weather API.)
 # reports/ is excluded by .dockerignore, but train.py writes its CV results there.
 RUN mkdir -p reports \
