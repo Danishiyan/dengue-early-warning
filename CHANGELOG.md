@@ -5,6 +5,12 @@ All notable changes to this project are listed here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+- The data check can be run by hand with `force_redeploy` to test the Render deploy hook.
+### Fixed
+- The weekly data check asks the live service up to 5 times before giving up. On 21 December a
+  single HTTP 502 made it skip the comparison, and the run still ended green. It now ends red if
+  the live service can't be read, or if the deploy hook secret is missing (`docs/DEPLOYMENT.md`).
 
 ## [1.7.0] - 2026-12-04
 ### Added
