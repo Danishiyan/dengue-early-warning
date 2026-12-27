@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "17 2 * * 1"
   workflow_dispatch:
+    inputs:
+      force_redeploy:
+        description: Redeploy even if the data is unchanged (tests the deploy hook)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -44,13 +50,20 @@ jobs:
         # check_data sets "redeploy" only when every check passed and the live service
         # (/ready provenance) was trained on a different source file. The Render deploy hook
         # rebuilds the image, which downloads the new data and retrains the model.
-        if: steps.check.outputs.redeploy == 'true'
+        # A manual run can force it, to prove that the hook works without waiting for new data.
+        if: steps.check.outputs.redeploy == 'true' || inputs.force_redeploy
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: |
           if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
-            echo "::warning::RENDER_DEPLOY_HOOK_URL secret is not set, so no redeploy was requested"
-            exit 0
+            echo "::error::RENDER_DEPLOY_HOOK_URL secret is not set, so no redeploy was requested"
+            exit 1
           fi
           curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
-          echo "Redeploy requested: Render is rebuilding with the new data." >> "$GITHUB_STEP_SUMMARY"
+          echo "Redeploy requested: Render is rebuilding with the newest data." >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail if the live service could not be read
+        # Without its data hash nobody knows whether a redeploy is needed. A green run would hide that.
+        if: steps.check.outputs.live_unknown == 'true'
+        run: |
+          echo "::error::The live service did not answer, so new data could have been missed. Run this workflow again."
+          exit 1

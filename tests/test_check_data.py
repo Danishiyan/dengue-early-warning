@@ -4,6 +4,7 @@ import pandas as pd
 import requests
 
 from src.check_data import (
+    READY_TRIES,
     RECENT_WEEKS,
     build_summary,
     data_age_weeks,
@@ -136,7 +137,7 @@ def test_summary_lists_incomplete_weeks():
 
 class ReadyReply:
     def __init__(self, body, status=200):
-        self.body, self.status_code = body, status
+        self.body, self.status_code, self.headers = body, status, {}
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -155,9 +156,41 @@ def test_unreachable_or_odd_service_gives_unknown():
     def down(url, timeout):
         raise requests.ConnectionError("asleep")
 
-    assert live_data_hash("u", get=down) is None
-    assert live_data_hash("u", get=lambda url, timeout: ReadyReply({}, 503)) is None
-    assert live_data_hash("u", get=lambda url, timeout: ReadyReply({"status": "ready"})) is None
+    waits = []
+    assert live_data_hash("u", get=down, sleep=waits.append) is None
+    assert waits == [30, 60, 120, 240]  # no wait after the last try
+    odd = ReadyReply({"status": "ready"})
+    assert live_data_hash("u", get=lambda url, timeout: odd) is None
+
+
+def test_sleeping_service_is_asked_again():
+    replies = [
+        ReadyReply({}, 502),
+        ReadyReply({}, 429),
+        ReadyReply({"provenance": {"dengue_rda_sha256": "3ea35dea037c"}}),
+    ]
+    waits = []
+    found = live_data_hash("u", get=lambda url, timeout: replies.pop(0), sleep=waits.append)
+    assert found == "3ea35dea037c"
+    assert waits == [30, 60]
+
+
+def test_service_that_stays_down_is_unknown():
+    calls = []
+
+    def get(url, timeout):
+        calls.append(url)
+        return ReadyReply({}, 503)
+
+    assert live_data_hash("u", get=get, sleep=lambda s: None) is None
+    assert len(calls) == READY_TRIES
+
+
+def test_permanent_error_is_not_retried():
+    waits = []
+    gone = ReadyReply({}, 404)
+    assert live_data_hash("u", get=lambda url, timeout: gone, sleep=waits.append) is None
+    assert waits == []
 
 
 def test_redeploy_only_when_the_live_service_has_other_data():

@@ -8,6 +8,9 @@ It also compares the source file with the one the live service was trained on (t
 dengue_rda_sha256 in the service's /ready provenance). When the source has new data and
 passes every check, it sets the `redeploy` output, and the workflow asks Render to rebuild,
 which downloads the new data and retrains the model.
+
+If the live service can't be read after several tries, the check can't tell whether a
+redeploy is needed. It then sets `live_unknown`, and the workflow ends red instead of green.
 """
 
 import json
@@ -15,6 +18,7 @@ import logging
 import os
 import sys
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
@@ -23,6 +27,7 @@ import requests
 
 from src.config import load_config
 from src.download_data import RAW_URL, download_rda, rda_to_csv
+from src.download_weather import FIRST_WAIT_SECONDS, RETRY_STATUSES, wait_seconds
 from src.log import setup_logging
 from src.provenance import sha256
 
@@ -42,6 +47,7 @@ MIN_AREAS_DROPPED = 5
 SCAN_WEEKS = 12
 RECENT_WEEKS = CONFIG["data"]["recent_weeks"]  # the API already skips these newest weeks
 LIVE_URL = CONFIG["deploy"]["live_url"]
+READY_TRIES = 5  # waits of 30, 60, 120 and 240 s in between: enough for a sleeping server to wake
 WEATHER_END = pd.Timestamp(CONFIG["weather"]["snapshot"]["end"])
 
 
@@ -142,19 +148,33 @@ def weather_gap(df: pd.DataFrame, weather_end: pd.Timestamp = WEATHER_END) -> st
     )
 
 
-def live_data_hash(url: str = LIVE_URL, get=requests.get) -> str | None:
+def live_data_hash(url: str = LIVE_URL, get=requests.get, sleep=time.sleep) -> str | None:
     """The dengue_rda_sha256 prefix the live service reports in /ready, or None if unknown.
 
-    The free server may be asleep, so allow a long timeout. Any failure returns None:
-    a check that can't reach the service must not trigger a redeploy on a guess.
+    The free server may be asleep, so allow a long timeout and try again after temporary
+    failures (429, 5xx, no connection). One try was not enough: on 21 Dec 2026 a single 502
+    made the check skip its comparison. A wrong address or an odd body is not temporary, so
+    that returns None at once. None never triggers a redeploy: that would be a guess.
     """
-    try:
-        response = get(f"{url}/ready", timeout=120)
-        response.raise_for_status()
-        return response.json()["provenance"]["dengue_rda_sha256"] or None
-    except (requests.RequestException, KeyError, TypeError, ValueError) as error:
-        logger.warning("Could not read the live service's data hash: %s", error)
-        return None
+    for attempt in range(READY_TRIES):
+        wait = FIRST_WAIT_SECONDS * 2**attempt
+        try:
+            response = get(f"{url}/ready", timeout=120)
+            if response.status_code not in RETRY_STATUSES:
+                response.raise_for_status()
+                return response.json()["provenance"]["dengue_rda_sha256"] or None
+            problem = f"HTTP {response.status_code}"
+            wait = wait_seconds(response, attempt)
+        except (requests.ConnectionError, requests.Timeout) as error:
+            problem = type(error).__name__
+        except (requests.RequestException, KeyError, TypeError, ValueError) as error:
+            logger.warning("Could not read the live service's data hash: %s", error)
+            return None
+
+        logger.warning("Live service: %s (try %d of %d)", problem, attempt + 1, READY_TRIES)
+        if attempt < READY_TRIES - 1:
+            sleep(wait)
+    return None
 
 
 def needs_redeploy(new_hash: str, live_prefix: str | None) -> bool:
@@ -253,6 +273,8 @@ def main() -> int:
             old_hash = record.get("data", {}).get("dengue_rda_sha256")
 
         live_hash = live_data_hash()
+        if live_hash is None:
+            write_github_output("live_unknown", "true")
         redeploy = not problems and needs_redeploy(new_hash, live_hash)
         if redeploy:
             write_github_output("redeploy", "true")

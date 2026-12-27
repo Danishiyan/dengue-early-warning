@@ -28,13 +28,16 @@ the live service's `/ready` provenance and compares its `dengue_rda_sha256` with
 it just downloaded. If they differ **and every check passed**, it calls a Render **deploy hook**, a
 private URL stored as the GitHub secret `RENDER_DEPLOY_HOOK_URL`, never in the code. Render rebuilds:
 it downloads the new data, retrains and switches over only after `/health` answers. It never
-redeploys on a guess: if the service can't be reached or a check fails, nothing is triggered. If the
+redeploys on a guess: if the service can't be reached or a check fails, nothing is triggered. The free
+server may be asleep, so the check tries `/ready` 5 times with growing waits. If it still gets no
+answer, the run ends **red**, because new data could have been missed. If the
 newest dengue week starts after the weather snapshot ends (`weather.snapshot.end`), the check fails
 and asks for a snapshot refresh first, so the model is never retrained without weather.
 
 One-time setup: Render → service → **Settings → Deploy Hook** → copy the URL → GitHub repo →
 **Settings → Secrets and variables → Actions → New repository secret** named `RENDER_DEPLOY_HOOK_URL`.
-Test it with **Actions → Data check → Run workflow** (it redeploys only if the data differ).
+Test it with **Actions → Data check → Run workflow** and tick **force_redeploy**: Render rebuilds with
+unchanged data, and `trained_at` in `/ready` shows the new training time.
 
 ## Mobile view
 ![Dashboard on a 390px-wide phone screen](../reports/figures/13_dashboard_mobile.png)
