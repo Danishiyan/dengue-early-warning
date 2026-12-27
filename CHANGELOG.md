@@ -8,6 +8,9 @@ All notable changes to this project are listed here. The format follows
 ### Added
 - The data check can be run by hand with `force_redeploy` to test the Render deploy hook.
 ### Fixed
+- A redeploy now really picks up new case data. The download was part of a cached Docker `RUN`
+  step, so a rebuild could reuse the old data and model; the Dockerfile now fetches the file with
+  `ADD`, which notices a changed file (`docs/DEPLOYMENT.md`).
 - The weekly data check asks the live service up to 5 times before giving up. On 21 December a
   single HTTP 502 made it skip the comparison, and the run still ended green. It now ends red if
   the live service can't be read, or if the deploy hook secret is missing (`docs/DEPLOYMENT.md`).

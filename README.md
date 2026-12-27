@@ -35,7 +35,7 @@ date. This is a research demo; operational early-warning alerts are not validate
 - Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
-- Keeps itself up to date: every deploy downloads the latest case data and a pinned, checksum-verified weather snapshot, then retrains; a weekly check triggers a redeploy when the source publishes new weeks.
+- Keeps itself up to date: every deploy fetches the latest case data and retrains when the data or the code changed, with a pinned, checksum-verified weather snapshot; a weekly check triggers a redeploy when the source publishes new weeks.
 
 ## Results
 Average MAE 2021–2025, cases per area per week (lower is better). Published numbers come from one canonical

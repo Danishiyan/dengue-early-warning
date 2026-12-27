@@ -27,7 +27,7 @@ weeks only reach the live forecasts when Render rebuilds. The same weekly check 
 the live service's `/ready` provenance and compares its `dengue_rda_sha256` with the hash of the file
 it just downloaded. If they differ **and every check passed**, it calls a Render **deploy hook**, a
 private URL stored as the GitHub secret `RENDER_DEPLOY_HOOK_URL`, never in the code. Render rebuilds:
-it downloads the new data, retrains and switches over only after `/health` answers. It never
+it fetches the new data, retrains and switches over only after `/health` answers. It never
 redeploys on a guess: if the service can't be reached or a check fails, nothing is triggered. The free
 server may be asleep, so the check tries `/ready` 5 times with growing waits. If it still gets no
 answer, the run ends **red**, because new data could have been missed. If the
@@ -36,8 +36,14 @@ and asks for a snapshot refresh first, so the model is never retrained without w
 
 One-time setup: Render → service → **Settings → Deploy Hook** → copy the URL → GitHub repo →
 **Settings → Secrets and variables → Actions → New repository secret** named `RENDER_DEPLOY_HOOK_URL`.
-Test it with **Actions → Data check → Run workflow** and tick **force_redeploy**: Render rebuilds with
-unchanged data, and `trained_at` in `/ready` shows the new training time.
+Test it with **Actions → Data check → Run workflow** and tick **force_redeploy**: Render's events then
+show a deploy "Triggered via Deploy Hook". With unchanged data `trained_at` in `/ready` stays the same.
+
+**Build cache bug I fixed:** the first test of that button deployed in 52 seconds without retraining.
+The data was downloaded inside a `RUN` step, and Docker reuses a cached `RUN` when its text is
+unchanged, even if the file behind the URL is new. New data could have triggered a redeploy that still
+served the old model. The Dockerfile now fetches the file with `ADD`, which compares the file itself:
+new data rebuilds the model, and unchanged data keeps the fast cached build.
 
 ## Mobile view
 ![Dashboard on a 390px-wide phone screen](../reports/figures/13_dashboard_mobile.png)
@@ -45,5 +51,5 @@ unchanged data, and `trained_at` in `/ready` shows the new training time.
 ## Docker image
 - Base image `python:3.12-slim`, runtime packages only (`requirements.txt`), runs as a non-root user.
 - Image size: ~865 MB (mostly pandas, scikit-learn, scipy and matplotlib).
-- Rebuilding the image re-downloads the data and retrains the model, which makes it the way to refresh forecasts.
+- Rebuilding the image fetches the case data again and retrains the model if the file changed, which makes it the way to refresh forecasts.
 - CPU threads are limited to 1 (`OMP_NUM_THREADS`, `LOKY_MAX_CPU_COUNT`) so training doesn't stall on small cloud CPUs (see **Deployment**).
