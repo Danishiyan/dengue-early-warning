@@ -32,7 +32,7 @@ issue-date proxy, validation gives median effective lead times of −21, −14 a
 date. This is a research demo; operational early-warning alerts are not validated.
 [Timing and alert backtest](docs/ALERT_VALIDATION.md).
 
-- Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
+- Shows a live dashboard: a tile map of all 26 areas that opens with the 4-week forecast and can switch to 2 weeks, a data-freshness strip and a stale-data warning.
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports and, since June 2026, the National Dengue Control Unit's weekly PDF reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
 - Keeps itself up to date: every deploy fetches the latest case data and retrains when the data or the code changed, and a scheduled check collects new dengue reports and weather twice a week, checks them and triggers the redeploy.
