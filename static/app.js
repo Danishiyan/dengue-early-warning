@@ -235,7 +235,6 @@ function renderWarningBanner() {
   if (current.warning) {
     warningBanner.appendChild(el("p", { text: current.warning }));
   }
-  warningBanner.appendChild(el("p", { text: "Not an official Ministry of Health tool." }));
 }
 
 function renderTileMap() {

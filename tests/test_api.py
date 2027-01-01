@@ -247,6 +247,13 @@ def test_home_page_has_the_main_structural_elements():
         assert f'id="{element_id}"' in response.text
 
 
+def test_home_page_always_says_it_is_not_official():
+    """The sentence used to be part of the stale warning, so it vanished with fresh data."""
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    header = page.split("</header>")[0]
+    assert "not an official Ministry of Health tool" in header
+
+
 def test_static_index_html_is_served():
     assert client.get("/static/index.html").status_code == 200
 

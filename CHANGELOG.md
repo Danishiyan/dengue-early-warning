@@ -27,6 +27,8 @@ All notable changes to this project are listed here. The format follows
   is new dengue data (`docs/DEPLOYMENT.md`).
 - The dashboard opens with the 4-week forecast and no longer shows the 1-week forecast, whose week is
   already over when the data arrives. The API still serves all three.
+- The dashboard always says that it is not an official Ministry of Health tool, not only when a
+  forecast is stale.
 - Only denguedatahub's newest weeks are skipped as "still being reported", and the API returns the
   real number of skipped weeks instead of a fixed 4.
 ### Fixed
