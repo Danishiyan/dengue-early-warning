@@ -16,6 +16,8 @@ All notable changes to this project are listed here. The format follows
   table. It fills weeks that were missed before and lists weeks without a report.
 - `src/combine_data.py` joins that table to the denguedatahub history. The build doesn't run it yet,
   because the weather snapshot has to be extended first.
+- `src/weather_update.py` adds the newest days to the weather table with one small request and
+  corrects the last two weeks. The build still uses the pinned snapshot.
 ### Changed
 - Only denguedatahub's newest weeks are skipped as "still being reported", and the API returns the
   real number of skipped weeks instead of a fixed 4.
