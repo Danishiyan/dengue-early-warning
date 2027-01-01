@@ -165,7 +165,7 @@ def test_unreachable_or_odd_service_gives_unknown():
 
     waits = []
     assert live_data_hashes("u", get=down, sleep=waits.append) is None
-    assert waits == [30, 60, 120, 240]  # no wait after the last try
+    assert waits == [30, 60, 120, 240, 240, 240]  # no wait after the last try
     empty = {"provenance": {**LIVE, "ndcu_csv_sha256": ""}}
     for body in [{"status": "ready"}, empty]:
         assert live_data_hashes("u", get=lambda url, timeout, b=body: ReadyReply(b)) is None
@@ -177,6 +177,16 @@ def test_sleeping_service_is_asked_again():
     found = live_data_hashes("u", get=lambda url, timeout: replies.pop(0), sleep=waits.append)
     assert found == LIVE
     assert waits == [30, 60]
+
+
+def test_service_that_wakes_up_late_is_still_read():
+    """On 28 Dec 2026 the answer came at the last of 5 tries. Two more tries leave room."""
+    replies = [ReadyReply({}, 502)] * 3 + [ReadyReply({}, 429)] * 3
+    replies.append(ReadyReply({"provenance": LIVE}))
+    waits = []
+    found = live_data_hashes("u", get=lambda url, timeout: replies.pop(0), sleep=waits.append)
+    assert found == LIVE
+    assert waits == [30, 60, 120, 240, 240, 240]
 
 
 def test_service_that_stays_down_is_unknown():

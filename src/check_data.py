@@ -56,7 +56,10 @@ MAX_LAG = CONFIG["data"]["max_lag"]  # a forecast reads its own week and this ma
 # the three weeks with cases in the wrong areas score 0.08 or less, every other week 0.23 or more.
 MIN_RANK_MATCH = 0.15
 LIVE_URL = CONFIG["deploy"]["live_url"]
-READY_TRIES = 5  # waits of 30, 60, 120 and 240 s in between: enough for a sleeping server to wake
+# Waits of 30, 60 and 120 s, then 240 s each: 15.5 minutes for a sleeping server to wake up.
+READY_TRIES = 7
+READY_TIMEOUT_SECONDS = 120
+LONGEST_STEP = 3  # 30 s * 2**3 = 240 s
 # The live service retrains when one of these files is new. New weather alone is not enough: it
 # changes at every run, but without a new dengue week the forecast week stays the same.
 DENGUE_HASHES = ["dengue_rda_sha256", "ndcu_csv_sha256"]
@@ -163,20 +166,22 @@ def live_data_hashes(
 
     The free server may be asleep, so allow a long timeout and try again after temporary
     failures (429, 5xx, no connection). One try was not enough: on 21 Dec 2026 a single 502
-    made the check skip its comparison. A wrong address or an odd body is not temporary, so
-    that returns None at once. None never triggers a redeploy: that would be a guess.
+    made the check skip its comparison, and a week later the answer came at the fifth try. A wrong
+    address or an odd body is not temporary, so that returns None at once. None never triggers a
+    redeploy: that would be a guess.
     """
     for attempt in range(READY_TRIES):
-        wait = FIRST_WAIT_SECONDS * 2**attempt
+        step = min(attempt, LONGEST_STEP)
+        wait = FIRST_WAIT_SECONDS * 2**step
         try:
-            response = get(f"{url}/ready", timeout=120)
+            response = get(f"{url}/ready", timeout=READY_TIMEOUT_SECONDS)
             if response.status_code not in RETRY_STATUSES:
                 response.raise_for_status()
                 provenance = response.json()["provenance"]
                 hashes = {name: provenance[name] for name in DENGUE_HASHES}
                 return hashes if all(hashes.values()) else None
             problem = f"HTTP {response.status_code}"
-            wait = wait_seconds(response, attempt)
+            wait = wait_seconds(response, step)
         except (requests.ConnectionError, requests.Timeout) as error:
             problem = type(error).__name__
         except (requests.RequestException, KeyError, TypeError, ValueError) as error:
