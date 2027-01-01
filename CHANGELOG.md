@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 ## [Unreleased]
 ### Added
 - The data check can be run by hand with `force_redeploy` to test the Render deploy hook.
+- The weekly data check finds weeks with cases in the wrong areas and weeks copied from the week
+  before. It lists all of them, and fails without a redeploy when today's forecasts would use one
+  (`docs/DATA.md`).
 ### Fixed
 - A redeploy now really picks up new case data. The download was part of a cached Docker `RUN`
   step, so a rebuild could reuse the old data and model; the Dockerfile now fetches the file with
