@@ -6,12 +6,11 @@ import requests
 from src.check_data import (
     MAX_LAG,
     READY_TRIES,
-    RECENT_WEEKS,
     build_summary,
     copied_weeks,
     data_age_weeks,
     incomplete_weeks,
-    live_data_hash,
+    live_data_hashes,
     mixed_up_weeks,
     needs_redeploy,
     validate,
@@ -19,6 +18,7 @@ from src.check_data import (
     weeks_outside_skip,
     weeks_used_today,
 )
+from src.features import RECENT_WEEKS
 
 AREAS = [f"Area{i}" for i in range(26)]
 
@@ -151,9 +151,12 @@ class ReadyReply:
         return self.body
 
 
-def test_live_hash_is_read_from_ready():
-    body = {"provenance": {"dengue_rda_sha256": "3ea35dea037c"}}
-    assert live_data_hash("u", get=lambda url, timeout: ReadyReply(body)) == "3ea35dea037c"
+LIVE = {"dengue_rda_sha256": "3ea35dea037c", "ndcu_csv_sha256": "ffa5ee9b1e91"}
+
+
+def test_live_hashes_are_read_from_ready():
+    body = {"provenance": {**LIVE, "platform": "Linux"}}
+    assert live_data_hashes("u", get=lambda url, timeout: ReadyReply(body)) == LIVE
 
 
 def test_unreachable_or_odd_service_gives_unknown():
@@ -161,21 +164,18 @@ def test_unreachable_or_odd_service_gives_unknown():
         raise requests.ConnectionError("asleep")
 
     waits = []
-    assert live_data_hash("u", get=down, sleep=waits.append) is None
+    assert live_data_hashes("u", get=down, sleep=waits.append) is None
     assert waits == [30, 60, 120, 240]  # no wait after the last try
-    odd = ReadyReply({"status": "ready"})
-    assert live_data_hash("u", get=lambda url, timeout: odd) is None
+    empty = {"provenance": {**LIVE, "ndcu_csv_sha256": ""}}
+    for body in [{"status": "ready"}, empty]:
+        assert live_data_hashes("u", get=lambda url, timeout, b=body: ReadyReply(b)) is None
 
 
 def test_sleeping_service_is_asked_again():
-    replies = [
-        ReadyReply({}, 502),
-        ReadyReply({}, 429),
-        ReadyReply({"provenance": {"dengue_rda_sha256": "3ea35dea037c"}}),
-    ]
+    replies = [ReadyReply({}, 502), ReadyReply({}, 429), ReadyReply({"provenance": LIVE})]
     waits = []
-    found = live_data_hash("u", get=lambda url, timeout: replies.pop(0), sleep=waits.append)
-    assert found == "3ea35dea037c"
+    found = live_data_hashes("u", get=lambda url, timeout: replies.pop(0), sleep=waits.append)
+    assert found == LIVE
     assert waits == [30, 60]
 
 
@@ -186,37 +186,48 @@ def test_service_that_stays_down_is_unknown():
         calls.append(url)
         return ReadyReply({}, 503)
 
-    assert live_data_hash("u", get=get, sleep=lambda s: None) is None
+    assert live_data_hashes("u", get=get, sleep=lambda s: None) is None
     assert len(calls) == READY_TRIES
 
 
 def test_permanent_error_is_not_retried():
     waits = []
     gone = ReadyReply({}, 404)
-    assert live_data_hash("u", get=lambda url, timeout: gone, sleep=waits.append) is None
+    assert live_data_hashes("u", get=lambda url, timeout: gone, sleep=waits.append) is None
     assert waits == []
 
 
 def test_redeploy_only_when_the_live_service_has_other_data():
-    new = "3ea35dea037c" + "0" * 52
-    assert not needs_redeploy(new, "3ea35dea037c")  # same file: nothing to do
-    assert needs_redeploy(new, "aaaaaaaaaaaa")  # source changed: retrain
+    new = {name: start + "0" * 52 for name, start in LIVE.items()}
+    assert not needs_redeploy(new, LIVE)  # same files: nothing to do
+    for name in LIVE:  # one changed file is enough to retrain
+        assert needs_redeploy(new, {**LIVE, name: "aaaaaaaaaaaa"})
     assert not needs_redeploy(new, None)  # unknown: never redeploy on a guess
 
 
-def test_weather_gap_blocks_dengue_weeks_after_the_snapshot():
-    df = good_data()  # weeks in early 2010
-    assert weather_gap(df, pd.Timestamp("2026-11-28")) is None
-    message = weather_gap(df, pd.Timestamp("2010-01-10"))
-    assert message is not None and "refresh the snapshot" in message
+def test_weather_must_cover_the_whole_newest_week():
+    df = good_data()
+    last_day = df["end_date"].max()
+    assert weather_gap(df, last_day) is None
+    message = weather_gap(df, last_day - pd.Timedelta(days=1))
+    assert message is not None and "weather table ends" in message
 
 
 def test_summary_reports_live_data_and_redeploy():
     df = good_data()
-    summary = build_summary(df, [], 0, None, "abc", None, "3ea35dea037c", True)
-    assert "- live service data: 3ea35dea037c" in summary
+    summary = build_summary(df, [], 0, None, "abc", None, LIVE, True)
+    assert "- live service data: 3ea35dea037c, ffa5ee9b1e91" in summary
     assert "- redeploy requested: yes" in summary
     assert "- live service data: unknown" in build_summary(df, [], 0, None, "abc")
+
+
+def test_weeks_from_the_reports_are_used_up_to_the_newest():
+    """They are complete from the start, so a fault in the newest week must stop the redeploy."""
+    df = ranked_data().assign(source="ndcu")
+    newest = week_start(df, -1)
+    assert weeks_outside_skip(df, [newest]) == [newest]
+    assert weeks_used_today(df, [newest]) == [newest]
+    assert "- weeks from NDCU reports: 20" in build_summary(df, [], 0, None, "abc")
 
 
 def ranked_data(weeks: int = 20) -> pd.DataFrame:

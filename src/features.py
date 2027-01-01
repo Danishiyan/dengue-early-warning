@@ -56,18 +56,26 @@ def add_missing_weeks(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Apply the cleaning decisions from the EDA notebook.
+def skipped_weeks(df: pd.DataFrame) -> list[pd.Timestamp]:
+    """The newest weeks that are still being reported, so forecasts don't start from them.
 
-    The newest RECENT_WEEKS weeks are marked `is_recent` (still being reported). Weeks from the
-    NDCU reports are not: their first count is already 99 to 100% of the later one.
+    That is the newest RECENT_WEEKS weeks, except weeks from the NDCU reports: their first count is
+    already 99 to 100% of the later one.
     """
-    complete = df.loc[df["source"] == "ndcu", "start_date"] if "source" in df.columns else []
+    newest = sorted(pd.to_datetime(df["start_date"]).unique())[-RECENT_WEEKS:]
+    complete = (
+        set(df.loc[df["source"] == "ndcu", "start_date"]) if "source" in df.columns else set()
+    )
+    return [pd.Timestamp(week) for week in newest if week not in complete]
+
+
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    """Apply the cleaning decisions from the EDA notebook."""
+    skipped = skipped_weeks(df)
     df = add_missing_weeks(df[df["year"] >= START_YEAR])
     df["week_of_year"] = df["week"].clip(upper=52)
 
-    last_dates = sorted(df["start_date"].unique())[-RECENT_WEEKS:]
-    df["is_recent"] = df["start_date"].isin(last_dates) & ~df["start_date"].isin(complete)
+    df["is_recent"] = df["start_date"].isin(skipped)
 
     return df.sort_values(["district", "start_date"]).reset_index(drop=True)
 

@@ -60,14 +60,14 @@ def read_table(csv: bytes) -> pd.DataFrame:
     ]
 
 
-def read_all(reports: dict[str, BytesIO | Path]) -> tuple[list[pd.DataFrame], list[str]]:
+def read_all(reports: dict[str, BytesIO | Path]) -> tuple[list[pd.DataFrame], dict[str, str]]:
     """Read the reports. One that can't be read safely is refused and doesn't stop the others."""
-    tables, refused = [], []
+    tables, refused = [], {}
     for name, pdf in reports.items():
         try:
             table = read_report(pdf)
         except ReportError as error:
-            refused.append(f"{name}: {error}")
+            refused[name] = str(error)
             continue
         tables.append(table.assign(report_week=table["start_date"].max()))
     return tables, refused
@@ -97,10 +97,20 @@ def update(files: list[Path], new: bool, get=requests.get, path: Path = TABLE_CS
     # would publish a shorter table and lose the weeks that are no longer in the feed.
     tables = [] if new else [read_table(download(TABLE_URL, get))]
     reports = {file.name: file for file in files}
-    for url in report_links(download(FEED_URL, get)):
+    links = report_links(download(FEED_URL, get))  # newest first
+    for url in links:
         reports[url] = BytesIO(download(url, get))
 
-    read, problems = read_all(reports)
+    read, refused = read_all(reports)
+    # An older report stays in the feed for months, and the report after it repeats its week. So a
+    # refused one is only a problem when it is the newest or was given by hand. If its week is
+    # really missing, missing_weeks() below finds it.
+    problems = []
+    for name, reason in refused.items():
+        if name in links[1:]:
+            logger.warning("Refused an older report: %s: %s", name, reason)
+        else:
+            problems.append(f"{name}: {reason}")
     table = merge(tables + read)
     path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(path, index=False)
