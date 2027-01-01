@@ -90,6 +90,20 @@ async def rate_limit(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def check_for_new_page(request: Request, call_next):
+    """Browsers may store the page and its files, but must ask if they changed before using them.
+
+    Without this, a browser guesses how long to keep them and can mix an old app.js with a
+    new index.html after a release.
+    """
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 class Forecast(BaseModel):
     district: str
     based_on_week: str

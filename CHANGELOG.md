@@ -38,6 +38,8 @@ All notable changes to this project are listed here. The format follows
 - The weekly data check asks the live service up to 5 times before giving up. On 21 December a
   single HTTP 502 made it skip the comparison, and the run still ended green. It now ends red if
   the live service can't be read, or if the deploy hook secret is missing (`docs/DEPLOYMENT.md`).
+- Browsers now check for a new version of the dashboard files before using a stored copy. Before, a
+  returning visitor could get the new page with an old `app.js` for hours after a release.
 
 ## [1.7.0] - 2026-12-04
 ### Added

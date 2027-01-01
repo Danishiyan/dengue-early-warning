@@ -258,6 +258,18 @@ def test_static_index_html_is_served():
     assert client.get("/static/index.html").status_code == 200
 
 
+def test_browsers_ask_for_a_new_page_after_a_release():
+    """Without this header a browser can keep an old app.js for hours and mix it with the new
+    page. An unchanged file still costs almost nothing: the answer is an empty 304."""
+    for path in ("/", "/static/app.js", "/static/style.css"):
+        response = client.get(path)
+        assert response.headers["cache-control"] == "no-cache"
+    etag = client.get("/static/app.js").headers["etag"]
+    unchanged = client.get("/static/app.js", headers={"If-None-Match": etag})
+    assert unchanged.status_code == 304
+    assert unchanged.content == b""
+
+
 def test_app_js_builds_the_dom_safely():
     script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
     assert "innerHTML" not in script
