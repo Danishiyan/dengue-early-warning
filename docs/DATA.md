@@ -21,9 +21,19 @@ before it from denguedatahub. The report's number is used when both have a week,
 Report weeks are not skipped as "still being reported", because their first count is already 99 to 100% of the later one.
 The build doesn't run this step yet: it also needs weather after 28 November 2026.
 
+**The two sources don't count the same.** In the 11 weeks from 1 June to 16 August 2026, the national totals differ by only 1.3%,
+but single weeks by up to 19%: denguedatahub was mostly lower while cases rose and mostly higher while they fell. Some areas
+differ more (denguedatahub has 15% fewer cases in Gampaha and 29% more in Kurunegala, without the two faulty weeks in June).
+The reason isn't known. Cases in an area can therefore jump a little at the week of 8 June 2026 without a real change.
+
 The data is **not stored in this repo**. `python -m src.download_data` (see **Run it yourself** above) downloads it:
 `data/raw/srilanka_weekly_data.rda` (original) → `data/raw/dengue_weekly.csv` (tidy CSV). `python -m src.download_weather`
 adds `data/external/weather_daily.csv` (26 areas x daily weather).
+
+**Newer weather (being added).** `python -m src.weather_update` extends the weather table: it asks Open-Meteo only for the
+missing days and for the newest 14 days again, which can still be corrected. It saves nothing if an area or a day is missing.
+The archive is 2 to 5 days behind, depending on the weather model, so it is ready before the dengue report of the same week.
+The build still uses the pinned snapshot below.
 
 **Pinned weather snapshot.** Builds (the Docker image and CI) do not call Open-Meteo: its free
 quota made the v1.6.0 deploy fail with HTTP 429. They run `python -m src.weather_snapshot`, which
