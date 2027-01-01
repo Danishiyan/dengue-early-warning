@@ -12,7 +12,11 @@
 
 **Weekly reports (being added):** `src/ndcu.py` reads the case table of the [Weekly Dengue Update](https://www.dengue.health.gov.lk/weekly-report/)
 of the National Dengue Control Unit, which is published about a week after the week ends. It accepts a report only when all
-26 areas are found and add up to the printed total. The forecasts don't use these numbers yet.
+26 areas are found and add up to the printed total. `python -m src.ndcu_update` collects the reports in
+`data/external/ndcu_weekly.csv`: one row per area and week, and the newest report wins when a week is in several.
+It downloads them from [ReliefWeb](https://reliefweb.int) (UN OCHA), because the ministry's site doesn't answer
+GitHub's servers. ReliefWeb doesn't have every report, so missing weeks are listed and can be added from PDF files.
+The forecasts don't use these numbers yet.
 
 The data is **not stored in this repo**. `python -m src.download_data` (see **Run it yourself** above) downloads it:
 `data/raw/srilanka_weekly_data.rda` (original) → `data/raw/dengue_weekly.csv` (tidy CSV). `python -m src.download_weather`

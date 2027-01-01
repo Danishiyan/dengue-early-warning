@@ -12,6 +12,8 @@ All notable changes to this project are listed here. The format follows
   (`docs/DATA.md`).
 - `src/ndcu.py` reads the cases per area from the weekly PDF report of the National Dengue Control
   Unit and refuses a report whose numbers don't add up. The forecasts don't use it yet.
+- `src/ndcu_update.py` downloads the newest weekly reports from ReliefWeb and collects them in one
+  table. It fills weeks that were missed before and lists weeks without a report.
 ### Fixed
 - A redeploy now really picks up new case data. The download was part of a cached Docker `RUN`
   step, so a rebuild could reuse the old data and model; the Dockerfile now fetches the file with
