@@ -16,7 +16,10 @@ of the National Dengue Control Unit, which is published about a week after the w
 `data/external/ndcu_weekly.csv`: one row per area and week, and the newest report wins when a week is in several.
 It downloads them from [ReliefWeb](https://reliefweb.int) (UN OCHA), because the ministry's site doesn't answer
 GitHub's servers. ReliefWeb doesn't have every report, so missing weeks are listed and can be added from PDF files.
-The forecasts don't use these numbers yet.
+`python -m src.combine_data` joins them to the history: the week of 8 June 2026 and later comes from the reports, everything
+before it from denguedatahub. The report's number is used when both have a week, and a gap between the sources is an error.
+Report weeks are not skipped as "still being reported", because their first count is already 99 to 100% of the later one.
+The build doesn't run this step yet: it also needs weather after 28 November 2026.
 
 The data is **not stored in this repo**. `python -m src.download_data` (see **Run it yourself** above) downloads it:
 `data/raw/srilanka_weekly_data.rda` (original) → `data/raw/dengue_weekly.csv` (tidy CSV). `python -m src.download_weather`
