@@ -84,13 +84,15 @@ def get_with_retry(url: str, params: dict, sleep=time.sleep) -> requests.Respons
     return response
 
 
-def fetch_weather(locations: dict, end_date: date) -> pd.DataFrame:
+def fetch_weather(
+    locations: dict, end_date: date, start_date: str = WEATHER["start_date"]
+) -> pd.DataFrame:
     """Fetch all areas in one request; return one row per area per day."""
     areas = list(locations)
     params = {
         "latitude": ",".join(str(locations[a][0]) for a in areas),
         "longitude": ",".join(str(locations[a][1]) for a in areas),
-        "start_date": WEATHER["start_date"],
+        "start_date": start_date,
         "end_date": end_date.isoformat(),
         "daily": ",".join(WEATHER["variables"]),
         "timezone": "Asia/Colombo",

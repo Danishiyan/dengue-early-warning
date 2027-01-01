@@ -66,6 +66,9 @@ weather:
     url: https://github.com/Danishiyan/dengue-early-warning/releases/download/weather-2026-11-28/weather_daily.csv
     sha256: 519a64906a70596ee4bc31d7147a142fe3560b478542c1900e8f6d88be385490   # 2009-10-01 to 2026-11-28
     end: "2026-11-28"    # last day in the snapshot; newer dengue weeks need a refresh first
+  # The snapshot plus every newer day, extended by src/weather_update.py.
+  table: https://github.com/Danishiyan/dengue-early-warning/releases/download/weather-daily/weather_daily.csv
+  refresh_days: 14     # newest days that are downloaded again, because they can still be corrected
   start_date: "2009-10-01"   # a few months before 2010 so early lags are filled
   window_weeks: 4            # weather features sum/average blocks of 4 weeks
   variables: [precipitation_sum, temperature_2m_mean, relative_humidity_2m_mean]
