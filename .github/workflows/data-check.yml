@@ -31,6 +31,12 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Finish an interrupted upload
+        # Only does something when the last run stopped between the two renames of "Publish the tables".
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python -m src.publish_tables --repair
       - name: Collect new dengue reports
         id: reports
         # A failure here doesn't stop the run: the other data is still checked and used, and the
@@ -65,9 +71,7 @@ jobs:
         # The feed still has it at the next run. The build downloads these two files.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release upload ndcu-weekly data/external/ndcu_weekly.csv --clobber
-          gh release upload weather-daily data/external/weather_daily.csv --clobber
+        run: python -m src.publish_tables
       - name: Redeploy the live service when there is new dengue data
         # check_data sets "redeploy" only when every check passed and the live service
         # (/ready provenance) was trained on other dengue files. The Render deploy hook
