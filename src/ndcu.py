@@ -17,10 +17,12 @@ A table read from a PDF can go wrong without an error. So a report is only accep
 
 import re
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
 import pypdf
+import pypdf.errors
 
 # Name in the report -> name in our data. Only the spelling differs.
 AREAS = {
@@ -59,9 +61,12 @@ class ReportError(ValueError):
     """The report could not be read safely, so none of its numbers may be used."""
 
 
-def first_page_text(pdf_path: Path) -> str:
+def first_page_text(pdf: Path | BytesIO) -> str:
     """Text of page 1, where the case table is."""
-    return pypdf.PdfReader(pdf_path).pages[0].extract_text()
+    try:
+        return pypdf.PdfReader(pdf).pages[0].extract_text()
+    except (pypdf.errors.PyPdfError, IndexError) as error:
+        raise ReportError(f"not a readable PDF: {error}") from error
 
 
 def read_row(text: str, name: str) -> list[int]:
@@ -121,9 +126,9 @@ def parse_report(text: str) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def read_report(pdf_path: Path) -> pd.DataFrame:
+def read_report(pdf: Path | BytesIO) -> pd.DataFrame:
     """Read and check one report. Raises ReportError when anything doesn't add up."""
-    return parse_report(first_page_text(pdf_path))
+    return parse_report(first_page_text(pdf))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ paths:
   raw_rda: data/raw/srilanka_weekly_data.rda
   raw_csv: data/raw/dengue_weekly.csv
   weather_daily: data/external/weather_daily.csv
+  ndcu_weekly: data/external/ndcu_weekly.csv
   features_csv: data/processed/features.csv
   models_dir: models
   reports: reports
@@ -47,6 +48,12 @@ freshness:
 
 rate_limit:
   per_minute: 60        # requests per client IP per minute; /health and /ready are not limited
+
+# Weekly Dengue Update reports (src/ndcu_update.py). The ministry's own site doesn't answer
+# GitHub's servers, so the PDFs come from ReliefWeb (UN OCHA), which republishes them.
+ndcu:
+  feed: https://reliefweb.int/updates/rss.xml?search=%22Weekly+Dengue+Update%22+Sri+Lanka
+  table: https://github.com/Danishiyan/dengue-early-warning/releases/download/ndcu-weekly/ndcu_weekly.csv
 
 # v2: weather per health area from the Open-Meteo archive (data licence CC BY 4.0).
 # One point per area: its main town. Coordinates from the Open-Meteo geocoder,
