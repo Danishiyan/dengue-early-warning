@@ -25,18 +25,22 @@ COPY --chown=appuser:appuser src/ src/
 COPY --chown=appuser:appuser static/ static/
 USER appuser
 
-# Fetch the case data with ADD, not inside the RUN below. Docker reuses a cached RUN when its
+# Fetch the data with ADD, not inside the RUN below. Docker reuses a cached RUN when its
 # text is unchanged, even if the file behind the URL is new, so a redeploy kept the old data.
 # ADD checks the file itself: new data -> the pipeline runs again, same data -> cache is used.
-RUN mkdir -p data/raw
-ADD --chown=appuser:appuser https://raw.githubusercontent.com/thiyangt/denguedatahub/main/data/srilanka_weekly_data.rda data/raw/
+# History (denguedatahub), the weekly NDCU reports and the weather. The last two are tables that
+# src/ndcu_update.py and src/weather_update.py keep up to date in GitHub releases, so a build never
+# calls the rate-limited weather API.
+RUN mkdir -p data/raw data/external
+ADD --chown=appuser:appuser https://raw.githubusercontent.com/thiyangt/denguedatahub/main/data/srilanka_weekly_data.rda data/raw/srilanka_weekly_data.rda
+ADD --chown=appuser:appuser https://github.com/Danishiyan/dengue-early-warning/releases/download/ndcu-weekly/ndcu_weekly.csv data/external/ndcu_weekly.csv
+ADD --chown=appuser:appuser https://github.com/Danishiyan/dengue-early-warning/releases/download/weather-daily/weather_daily.csv data/external/weather_daily.csv
 
-# Build-time pipeline: dengue data (above) + the pinned weather snapshot -> build features ->
-# train model. (The snapshot comes from a GitHub release, not the rate-limited weather API.)
+# Build-time pipeline: convert the history -> join the reports -> build features -> train model.
 # reports/ is excluded by .dockerignore, but train.py writes its CV results there.
 RUN mkdir -p reports \
     && python -m src.download_data \
-    && python -m src.weather_snapshot \
+    && python -m src.combine_data \
     && python -m src.features \
     && python -m src.train
 

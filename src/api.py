@@ -327,6 +327,7 @@ def ready() -> dict:
         "trained_at": prov.get("trained_at"),
         "code_commit": (prov.get("code_commit") or "")[:12],
         "dengue_rda_sha256": (prov.get("data", {}).get("dengue_rda_sha256") or "")[:12],
+        "ndcu_csv_sha256": (prov.get("data", {}).get("ndcu_csv_sha256") or "")[:12],
         "weather_csv_sha256": (prov.get("data", {}).get("weather_csv_sha256") or "")[:12],
         "weather_end": prov.get("data", {}).get("weather_end"),
         "platform": prov.get("environment", {}).get("platform"),

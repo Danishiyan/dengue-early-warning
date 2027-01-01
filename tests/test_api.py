@@ -2,7 +2,6 @@
 
 import csv
 import re
-from datetime import date
 
 import pandas as pd
 import pytest
@@ -66,7 +65,8 @@ def test_forecast_uses_a_fully_reported_week():
     body = client.get("/forecast/colombo").json()
 
     assert body["based_on_week"] == complete["start_date"].max()
-    assert body["weeks_still_being_reported"] == 4
+    skipped = df.loc[df["is_recent"], "start_date"].nunique()
+    assert body["weeks_still_being_reported"] == skipped
 
 
 def test_unknown_area_returns_404():
@@ -117,7 +117,9 @@ def test_forecast_week_falls_back_when_the_label_week_is_missing():
 
 
 def test_old_forecast_is_marked_stale(monkeypatch):
-    monkeypatch.setattr("src.api.current_date", lambda: date(2026, 11, 29))
+    monkeypatch.setattr(
+        "src.api.current_date", lambda: (data_last_week() + pd.Timedelta(weeks=10)).date()
+    )
     body = client.get("/forecast/colombo").json()
     assert body["stale"] is True
     assert body["warning"] is not None
@@ -147,6 +149,7 @@ def test_ready_reports_provenance():
     provenance = client.get("/ready").json()["provenance"]
     assert len(provenance["code_commit"]) == 12
     assert len(provenance["dengue_rda_sha256"]) == 12
+    assert "ndcu_csv_sha256" in provenance
 
 
 def test_ready_returns_503_when_a_model_cannot_load(monkeypatch):

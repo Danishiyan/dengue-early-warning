@@ -44,7 +44,12 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Build data and model (needed by the API tests)
-        run: python -m src.download_data && python -m src.weather_snapshot && python -m src.features && python -m src.train
+        # Same steps and data as the Dockerfile. The results job below keeps the pinned snapshot
+        # and the history only, so the published numbers can be reproduced.
+        run: |
+          python -m src.download_data && python -m src.combine_data
+          python -m src.weather_update --published
+          python -m src.features && python -m src.train
       - name: Run tests
         run: python -m pytest -v
 

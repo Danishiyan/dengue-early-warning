@@ -60,7 +60,8 @@ def code_dirty() -> bool:
 
 def build_provenance() -> dict:
     paths = CONFIG["paths"]
-    dengue = pd.read_csv(paths["raw_csv"], usecols=["start_date"], parse_dates=["start_date"])
+    dengue = pd.read_csv(paths["raw_csv"], parse_dates=["start_date"])
+    uses_reports = "source" in dengue.columns  # set by src.combine_data
     weather = pd.read_csv(paths["weather_daily"], usecols=["date"], parse_dates=["date"])
     return {
         "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -68,6 +69,7 @@ def build_provenance() -> dict:
         "code_dirty": code_dirty(),
         "data": {
             "dengue_rda_sha256": sha256(paths["raw_rda"]),
+            "ndcu_csv_sha256": sha256(paths["ndcu_weekly"]) if uses_reports else None,
             "weather_csv_sha256": sha256(paths["weather_daily"]),
             "dengue_last_week": dengue["start_date"].max().date().isoformat(),
             "weather_start": weather["date"].min().date().isoformat(),
