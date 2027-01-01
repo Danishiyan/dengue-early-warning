@@ -16,7 +16,7 @@ from src.api import (
     forecast_week,
     reset_rate_limit,
 )
-from src.config import PROJECT_ROOT
+from src.config import PROJECT_ROOT, load_config
 from src.features import FEATURES_CSV
 
 client = TestClient(app)
@@ -252,6 +252,23 @@ def test_home_page_always_says_it_is_not_official():
     page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     header = page.split("</header>")[0]
     assert "not an official Ministry of Health tool" in header
+
+
+def test_shared_link_shows_a_title_a_text_and_a_picture():
+    """Other apps need a full address and refuse a picture that isn't there."""
+    page = client.get("/").text
+    tags = dict(re.findall(r'<meta (?:property|name)="([^"]+)" content="([^"]+)">', page))
+    live_url = load_config()["deploy"]["live_url"]
+    assert tags["og:url"] == f"{live_url}/"
+    assert tags["og:title"] in page.split("</title>")[0]
+    assert tags["og:description"] == tags["description"]
+    assert "not an official Ministry of Health tool" in tags["og:description"]
+
+    assert tags["og:image"].startswith(f"{live_url}/static/")
+    picture = client.get(tags["og:image"].removeprefix(live_url))
+    assert picture.headers["content-type"] == "image/png"
+    size = [int.from_bytes(picture.content[start : start + 4]) for start in (16, 20)]
+    assert size == [int(tags["og:image:width"]), int(tags["og:image:height"])] == [1200, 630]
 
 
 def test_static_index_html_is_served():

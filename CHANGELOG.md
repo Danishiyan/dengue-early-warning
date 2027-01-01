@@ -17,6 +17,7 @@ All notable changes to this project are listed here. The format follows
 - `src/combine_data.py` joins that table to the denguedatahub history.
 - `src/weather_update.py` adds the newest days to the weather table with one small request and
   corrects the last two weeks.
+- The live link shows a title, a short text and a picture when it is shared in other apps.
 ### Changed
 - The live service uses the weekly NDCU reports and current weather, from two tables in GitHub
   releases. Its forecasts start from December 2026 instead of August. The published results for 2021
