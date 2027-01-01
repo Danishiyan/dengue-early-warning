@@ -27,7 +27,7 @@
 ## Data
 | Item | Value |
 |---|---|
-| Source | Ministry of Health weekly dengue cases via the `denguedatahub` R package (Thiyanga Talagala, GPL-3) |
+| Source | Ministry of Health weekly dengue cases via the `denguedatahub` R package (Thiyanga Talagala, GPL-3). The live service also uses the National Dengue Control Unit's weekly reports from 8 June 2026 ([DATA.md](DATA.md)); the results below don't |
 | Coverage | 26 health areas (25 districts + Kalmunai), weekly, from 2010 (earlier years left out after EDA) |
 | Rows used | 22,429 area-weeks with complete lag features (27 Feb 2010 – 7 Sep 2026) |
 | Known issues | Latest 4 weeks are often revised (flagged `is_recent`, not used as targets); one missing week (Puttalam, 9 Feb 2026) is marked unknown and the rows that depend on it are dropped; the source's week start changed at New Year 2026 |
@@ -142,7 +142,7 @@ same number of weeks in each test year.
   never withheld.
 - **`/ready` vs `/health`:** `/health` only confirms the process is running. `/ready` loads every served model
   and the data, returns 503 on failure, and reports provenance.
-- **Provenance:** every trained model records its data checksums (`dengue_rda_sha256`, `weather_csv_sha256`),
+- **Provenance:** every trained model records its data checksums (`dengue_rda_sha256`, `ndcu_csv_sha256`, `weather_csv_sha256`),
   git commit and training environment (Python, platform, scikit-learn version), surfaced via `/ready`.
 - **Weekly data check:** a scheduled job re-downloads and validates the source data, failing on malformed data
   and opening a "Data source is late" GitHub issue when the newest week is too old.
@@ -189,7 +189,8 @@ Variant B (rain anomalies) was evaluated at every horizon but never selected ove
 ## Fairness and risk
 - **Uneven quality across areas.** The model is weakest in Colombo and Gampaha, which together had about 39% of 2025's cases. Relying on it there could mean weaker early warnings where the most people are affected. Since v1.5.0 weather is used only at 4 weeks; the 1- and 2-week forecasts remain case-history only, so this weakness is not mitigated at those horizons. Per-area results for the v1.5.0 4-week model have not been measured, so no improvement in these areas is claimed; users there should rely on the baseline or other signals as well.
 - **Outbreak years.** The model's advantage over the baseline is smallest in 2023, the biggest outbreak year (18.04 → 17.87, less than a 1% edge, versus 6.5% on average). Case history alone may not scale to an outbreak bigger than any seen so far.
-- **Reporting quality.** The newest 4 weeks are still being reported, so the API forecasts from each area's latest fully reported week (`based_on_week`) and says how many weeks are pending (`weeks_still_being_reported`). Because of this delay, the forecast is for a week that has usually already started.
+- **Reporting quality.** The newest 4 weeks of denguedatahub are still being reported, so the API skips them and says how many weeks were skipped (`weeks_still_being_reported`). The weekly NDCU reports are complete from the start and are not skipped, but they come 5 to 9 days after the week ends. The 1-week forecast is therefore for a week that is already over.
+- **Two sources.** denguedatahub and the NDCU reports count some areas differently (for example 15% fewer cases in Gampaha and 29% more in Kurunegala in summer 2026), so an area's numbers can jump on 8 June 2026 without a real change. The model hasn't been evaluated on this mix yet.
 - No personal data is used; all data is aggregated counts per area and week.
 
 ## Limitations and next steps

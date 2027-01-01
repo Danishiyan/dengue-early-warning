@@ -11,14 +11,17 @@ All notable changes to this project are listed here. The format follows
   before. It lists all of them, and fails without a redeploy when today's forecasts would use one
   (`docs/DATA.md`).
 - `src/ndcu.py` reads the cases per area from the weekly PDF report of the National Dengue Control
-  Unit and refuses a report whose numbers don't add up. The forecasts don't use it yet.
+  Unit and refuses a report whose numbers don't add up.
 - `src/ndcu_update.py` downloads the newest weekly reports from ReliefWeb and collects them in one
   table. It fills weeks that were missed before and lists weeks without a report.
-- `src/combine_data.py` joins that table to the denguedatahub history. The build doesn't run it yet,
-  because the weather snapshot has to be extended first.
+- `src/combine_data.py` joins that table to the denguedatahub history.
 - `src/weather_update.py` adds the newest days to the weather table with one small request and
-  corrects the last two weeks. The build still uses the pinned snapshot.
+  corrects the last two weeks.
 ### Changed
+- The live service uses the weekly NDCU reports and current weather, from two tables in GitHub
+  releases. Its forecasts start from December 2026 instead of August. The published results for 2021
+  to 2025 are unchanged (`docs/DATA.md`).
+- `/ready` also reports the checksum of the NDCU table (`ndcu_csv_sha256`).
 - Only denguedatahub's newest weeks are skipped as "still being reported", and the API returns the
   real number of skipped weeks instead of a fixed 4.
 ### Fixed
