@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from src.config import PROJECT_ROOT, load_config
-from src.features import FEATURES_CSV, HORIZONS, RECENT_WEEKS
+from src.features import FEATURES_CSV, HORIZONS
 from src.train import FEATURE_SETS, MODELS_DIR, SERVE, model_path
 
 STATIC_DIR = PROJECT_ROOT / "static"
@@ -163,6 +163,13 @@ def data_last_week() -> pd.Timestamp:
     return weeks["start_date"].max()
 
 
+@lru_cache
+def weeks_still_being_reported() -> int:
+    """How many of the newest weeks are skipped, because their counts are not complete yet."""
+    df = pd.read_csv(FEATURES_CSV, usecols=["start_date", "is_recent"])
+    return int(df.loc[df["is_recent"], "start_date"].nunique())
+
+
 def data_age_weeks() -> int:
     """Whole weeks between the newest data week and today."""
     return (pd.Timestamp(current_date()) - data_last_week()).days // 7
@@ -239,7 +246,7 @@ def forecast(
         weeks_ahead=weeks_ahead,
         forecast_week_starting=target_week.date().isoformat(),
         forecast_cases=round(max(prediction, 0.0), 1),
-        weeks_still_being_reported=RECENT_WEEKS,
+        weeks_still_being_reported=weeks_still_being_reported(),
         **freshness(target_week),
         model_version=f"{APP_VERSION} ({SERVE[weeks_ahead]} features)",
     )

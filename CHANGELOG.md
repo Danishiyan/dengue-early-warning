@@ -14,6 +14,11 @@ All notable changes to this project are listed here. The format follows
   Unit and refuses a report whose numbers don't add up. The forecasts don't use it yet.
 - `src/ndcu_update.py` downloads the newest weekly reports from ReliefWeb and collects them in one
   table. It fills weeks that were missed before and lists weeks without a report.
+- `src/combine_data.py` joins that table to the denguedatahub history. The build doesn't run it yet,
+  because the weather snapshot has to be extended first.
+### Changed
+- Only denguedatahub's newest weeks are skipped as "still being reported", and the API returns the
+  real number of skipped weeks instead of a fixed 4.
 ### Fixed
 - A redeploy now really picks up new case data. The download was part of a cached Docker `RUN`
   step, so a rebuild could reuse the old data and model; the Dockerfile now fetches the file with

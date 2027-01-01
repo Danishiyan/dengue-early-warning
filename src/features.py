@@ -57,12 +57,17 @@ def add_missing_weeks(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Apply the cleaning decisions from the EDA notebook."""
+    """Apply the cleaning decisions from the EDA notebook.
+
+    The newest RECENT_WEEKS weeks are marked `is_recent` (still being reported). Weeks from the
+    NDCU reports are not: their first count is already 99 to 100% of the later one.
+    """
+    complete = df.loc[df["source"] == "ndcu", "start_date"] if "source" in df.columns else []
     df = add_missing_weeks(df[df["year"] >= START_YEAR])
     df["week_of_year"] = df["week"].clip(upper=52)
 
     last_dates = sorted(df["start_date"].unique())[-RECENT_WEEKS:]
-    df["is_recent"] = df["start_date"].isin(last_dates)
+    df["is_recent"] = df["start_date"].isin(last_dates) & ~df["start_date"].isin(complete)
 
     return df.sort_values(["district", "start_date"]).reset_index(drop=True)
 
