@@ -10,6 +10,10 @@
 
 **Weather (v1.1.0 experiment):** daily rain, mean temperature and mean humidity for each area's main town from the [Open-Meteo historical weather API](https://open-meteo.com/en/docs/historical-weather-api) (weather data by Open-Meteo.com, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), October 2009 to two days ago, turned into weekly features. Each point was checked to lie inside Sri Lanka (the place-name lookup first put Matara in Indonesia).
 
+**Weekly reports (being added):** `src/ndcu.py` reads the case table of the [Weekly Dengue Update](https://www.dengue.health.gov.lk/weekly-report/)
+of the National Dengue Control Unit, which is published about a week after the week ends. It accepts a report only when all
+26 areas are found and add up to the printed total. The forecasts don't use these numbers yet.
+
 The data is **not stored in this repo**. `python -m src.download_data` (see **Run it yourself** above) downloads it:
 `data/raw/srilanka_weekly_data.rda` (original) → `data/raw/dengue_weekly.csv` (tidy CSV). `python -m src.download_weather`
 adds `data/external/weather_daily.csv` (26 areas x daily weather).
