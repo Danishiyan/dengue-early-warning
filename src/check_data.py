@@ -46,6 +46,12 @@ MIN_LEVEL = 20  # ignore areas whose recent median is under 20 cases (too small 
 MIN_AREAS_DROPPED = 5
 SCAN_WEEKS = 12
 RECENT_WEEKS = CONFIG["data"]["recent_weeks"]  # the API already skips these newest weeks
+MAX_LAG = CONFIG["data"]["max_lag"]  # a forecast reads its own week and this many weeks before it
+# Mixed-up-week guard: the areas' usual order (Colombo high, Mannar low, ...) hardly changes from
+# week to week. Rank match = correlation between a week's ranking and the ranking of the 4-week
+# medians before it: 1 = same order, 0 = unrelated. Of 867 weeks since 2010, the median is 0.90;
+# the three weeks with cases in the wrong areas score 0.08 or less, every other week 0.23 or more.
+MIN_RANK_MATCH = 0.15
 LIVE_URL = CONFIG["deploy"]["live_url"]
 READY_TRIES = 5  # waits of 30, 60, 120 and 240 s in between: enough for a sleeping server to wake
 WEATHER_END = pd.Timestamp(CONFIG["weather"]["snapshot"]["end"])
@@ -191,6 +197,39 @@ def data_age_weeks(df: pd.DataFrame, today: date) -> int:
     return (pd.Timestamp(today) - newest).days // 7
 
 
+def weekly_counts(df: pd.DataFrame) -> pd.DataFrame:
+    """Cases as a table with one row per reporting week and one column per area, since 2010."""
+    recent = df[df["year"] >= GAP_START_YEAR]
+    return recent.pivot_table(index="start_date", columns="district", values="cases").sort_index()
+
+
+def mixed_up_weeks(df: pd.DataFrame) -> list[pd.Timestamp]:
+    """Weeks whose cases seem to sit in the wrong areas, oldest first.
+
+    Every count in such a week is a valid number, so validate() can't see the fault. Ranking the
+    areas can: a real outbreak raises many areas, but it doesn't turn the whole order around.
+    """
+    counts = weekly_counts(df)
+    usual = counts.shift(1).rolling(4).median()
+    rank_match = counts.rank(axis=1).corrwith(usual.rank(axis=1), axis=1)
+    return [pd.Timestamp(week) for week in rank_match[rank_match < MIN_RANK_MATCH].index]
+
+
+def copied_weeks(df: pd.DataFrame) -> list[pd.Timestamp]:
+    """Weeks where every area has exactly the same count as the week before, oldest first."""
+    counts = weekly_counts(df)
+    same = (counts == counts.shift(1)).all(axis=1)
+    return [pd.Timestamp(week) for week in same[same].index]
+
+
+def weeks_used_today(df: pd.DataFrame, flagged: list[pd.Timestamp]) -> list[pd.Timestamp]:
+    """Flagged weeks that today's forecasts read: the newest trusted week and its lag weeks."""
+    weeks = sorted(pd.to_datetime(df["start_date"]).unique())
+    trusted = weeks[: len(weeks) - RECENT_WEEKS]
+    used = {pd.Timestamp(week) for week in trusted[-(MAX_LAG + 1) :]}
+    return sorted(week for week in set(flagged) if week in used)
+
+
 def build_summary(
     df: pd.DataFrame,
     problems: list[str],
@@ -200,6 +239,8 @@ def build_summary(
     flagged: list[pd.Timestamp] | None = None,
     live_hash: str | None = None,
     redeploy: bool = False,
+    mixed_up: list[pd.Timestamp] | None = None,
+    copied: list[pd.Timestamp] | None = None,
 ) -> str:
     """Markdown summary of the check, for $GITHUB_STEP_SUMMARY or the terminal."""
     hash_changed = (
@@ -214,6 +255,8 @@ def build_summary(
         f"- age: {age} week(s)",
         f"- hash changed: {hash_changed}",
         f"- incomplete-looking weeks: {format_weeks(flagged or [])}",
+        f"- mixed-up weeks (cases in the wrong areas): {format_weeks(mixed_up or [])}",
+        f"- copied weeks (same as the week before): {format_weeks(copied or [])}",
         f"- live service data: {live_hash or 'unknown'}",
         f"- redeploy requested: {'yes' if redeploy else 'no'}",
         f"- problems: {len(problems)}",
@@ -260,6 +303,14 @@ def main() -> int:
                 f"week(s) {format_weeks(at_risk)} look incomplete but are older than the "
                 f"{RECENT_WEEKS}-week skip, so today's forecasts use them"
             )
+        mixed_up = mixed_up_weeks(df)
+        copied = copied_weeks(df)
+        used_today = weeks_used_today(df, mixed_up + copied)
+        if used_today:
+            problems.append(
+                f"week(s) {format_weeks(used_today)} are mixed up or copied, "
+                "and today's forecasts use them"
+            )
         gap = weather_gap(df)
         if gap:
             problems.append(gap)
@@ -279,7 +330,18 @@ def main() -> int:
         if redeploy:
             write_github_output("redeploy", "true")
 
-        summary = build_summary(df, problems, age, old_hash, new_hash, flagged, live_hash, redeploy)
+        summary = build_summary(
+            df,
+            problems,
+            age,
+            old_hash,
+            new_hash,
+            flagged,
+            live_hash,
+            redeploy,
+            mixed_up,
+            copied,
+        )
         write_step_summary(summary)
 
         for problem in problems:
