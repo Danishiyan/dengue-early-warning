@@ -42,7 +42,7 @@ finishes the swap first. `gh release upload --clobber` would delete the old file
 Render rebuilds. The check reads `/ready` of the live service and compares `dengue_rda_sha256` and `ndcu_csv_sha256` with the
 files it just checked. If one differs, it calls a Render **deploy hook**, a private URL stored as the GitHub secret
 `RENDER_DEPLOY_HOOK_URL`, never in the code. New weather alone doesn't trigger a rebuild, because without a new dengue week the
-forecast week stays the same. It never redeploys on a guess. The free server may be asleep, so the check tries `/ready` 5 times
+forecast week stays the same. It never redeploys on a guess. The free server may be asleep, so the check tries `/ready` 7 times
 with growing waits. If it still gets no answer, the run ends **red**, because new data could have been missed.
 
 One-time setup: Render → service → **Settings → Deploy Hook** → copy the URL → GitHub repo →

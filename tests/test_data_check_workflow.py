@@ -2,11 +2,14 @@
 
 import yaml
 
+from src.check_data import READY_TIMEOUT_SECONDS, READY_TRIES
 from src.config import PROJECT_ROOT
+from src.download_weather import MAX_WAIT_SECONDS
 from src.publish_tables import TABLES
 
 WORKFLOW = PROJECT_ROOT / ".github" / "workflows" / "data-check.yml"
-STEPS = yaml.safe_load(WORKFLOW.read_text())["jobs"]["check"]["steps"]
+JOB = yaml.safe_load(WORKFLOW.read_text())["jobs"]["check"]
+STEPS = JOB["steps"]
 
 
 def position(text: str) -> int:
@@ -26,6 +29,13 @@ def test_published_files_are_the_ones_the_build_downloads():
 
 def test_no_step_deletes_a_table_before_the_new_one_is_uploaded():
     assert not any("--clobber" in step.get("run", "") for step in STEPS)
+
+
+def test_run_is_not_cut_off_while_it_waits_for_the_live_service():
+    """The longest case: no answer at every try and the longest allowed wait after each one."""
+    longest = READY_TRIES * READY_TIMEOUT_SECONDS + (READY_TRIES - 1) * MAX_WAIT_SECONDS
+    five_minutes_for_the_other_steps = 5 * 60
+    assert JOB["timeout-minutes"] * 60 >= longest + five_minutes_for_the_other_steps
 
 
 def test_data_is_checked_before_it_is_published_and_published_before_the_redeploy():
