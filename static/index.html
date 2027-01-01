@@ -10,7 +10,8 @@
 <header class="page-header">
   <div class="header-text">
     <h1>Dengue forecast map · Sri Lanka</h1>
-    <p class="subtitle">Forecasts for 26 health areas, 1, 2 or 4 weeks ahead</p>
+    <p class="subtitle">Forecasts for 26 health areas, 2 or 4 weeks after the newest report</p>
+    <p class="subtitle">Research demo, not an official Ministry of Health tool.</p>
   </div>
   <nav class="header-links" aria-label="Project links">
     <a href="https://github.com/Danishiyan/dengue-early-warning#readme" target="_blank" rel="noopener">How it works</a>
@@ -34,9 +35,8 @@
 <main id="dashboard" class="dashboard" hidden>
   <section class="map-section" aria-label="Forecast map">
     <div class="horizon-toggle" id="horizon-toggle" role="group" aria-label="Forecast horizon">
-      <button type="button" data-weeks-ahead="1" aria-pressed="true">+1 week</button>
       <button type="button" data-weeks-ahead="2" aria-pressed="false">+2 weeks</button>
-      <button type="button" data-weeks-ahead="4" aria-pressed="false">+4 weeks</button>
+      <button type="button" data-weeks-ahead="4" aria-pressed="true">+4 weeks</button>
     </div>
 
     <div id="tile-map" class="tile-map" role="group" aria-label="Health areas"></div>
@@ -55,7 +55,9 @@
 <footer class="page-footer">
   <p>
     Data: Epidemiology Unit, Ministry of Health, Sri Lanka, via
-    <a href="https://github.com/thiyangt/denguedatahub" target="_blank" rel="noopener">denguedatahub</a>;
+    <a href="https://github.com/thiyangt/denguedatahub" target="_blank" rel="noopener">denguedatahub</a>,
+    and since June 2026 the National Dengue Control Unit's weekly reports via
+    <a href="https://reliefweb.int/" target="_blank" rel="noopener">ReliefWeb</a>;
     weather via <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
     (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
   </p>

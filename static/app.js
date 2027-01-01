@@ -37,7 +37,9 @@ const DISPLAY_NAMES = {
   Hambanthota: "Hambantota",
 };
 
-const HORIZONS = [1, 2, 4];
+// +1 week is left out: its week is already over when the data arrives. The API still has it.
+const HORIZONS = [2, 4];
+const START_HORIZON = 4;
 const CI_BADGE_URL = "https://github.com/Danishiyan/dengue-early-warning/actions/workflows/ci.yml/badge.svg";
 const CI_WORKFLOW_URL = "https://github.com/Danishiyan/dengue-early-warning/actions/workflows/ci.yml";
 const MODEL_CARD_URL = "https://github.com/Danishiyan/dengue-early-warning/blob/main/docs/MODEL_CARD.md";
@@ -58,10 +60,14 @@ const state = {
   readyPending: true,
   forecastsByHorizon: {},
   horizonErrors: {},
-  horizonPending: { 1: true, 2: true, 4: true },
-  selectedHorizon: 1,
+  horizonPending: allPending(),
+  selectedHorizon: START_HORIZON,
   selectedDistrict: "Colombo",
 };
+
+function allPending() {
+  return Object.fromEntries(HORIZONS.map((horizon) => [horizon, true]));
+}
 
 function resetState() {
   state.readyData = null;
@@ -69,11 +75,11 @@ function resetState() {
   state.readyPending = true;
   state.forecastsByHorizon = {};
   state.horizonErrors = {};
-  state.horizonPending = { 1: true, 2: true, 4: true };
-  state.selectedHorizon = 1;
+  state.horizonPending = allPending();
+  state.selectedHorizon = START_HORIZON;
 
   for (const button of horizonToggle.querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(Number(button.dataset.weeksAhead) === 1));
+    button.setAttribute("aria-pressed", String(Number(button.dataset.weeksAhead) === START_HORIZON));
   }
 }
 
@@ -139,18 +145,19 @@ async function loadData() {
   resetState();
   updateUI();
   loadReady();
-  await loadHorizon(1);
-  loadHorizon(2);
-  loadHorizon(4);
+  await loadHorizon(START_HORIZON);
+  for (const horizon of HORIZONS) {
+    if (horizon !== START_HORIZON) loadHorizon(horizon);
+  }
 }
 
 function updateUI() {
   renderStatusStrip();
   renderErrorBox();
 
-  const hasFirst = !!state.forecastsByHorizon[1];
-  dashboard.hidden = !hasFirst;
-  if (hasFirst) {
+  const hasStart = !!state.forecastsByHorizon[START_HORIZON];
+  dashboard.hidden = !hasStart;
+  if (hasStart) {
     renderWarningBanner();
     renderTileMap();
     renderSidePanel();
@@ -171,7 +178,7 @@ function renderStatusStrip() {
   }
   statusStrip.appendChild(el("span", { className: pillClass, text: pillText }));
 
-  const current = state.forecastsByHorizon[state.selectedHorizon] || state.forecastsByHorizon[1];
+  const current = state.forecastsByHorizon[state.selectedHorizon] || state.forecastsByHorizon[START_HORIZON];
   if (current) {
     statusStrip.appendChild(
       el("span", { text: `Data last week: ${current.data_last_week} · ${current.data_age_weeks} weeks old` })
@@ -180,7 +187,7 @@ function renderStatusStrip() {
       statusStrip.appendChild(el("span", { className: "stale-chip", text: "STALE" }));
     }
     statusStrip.appendChild(el("span", { text: `Model: ${current.model_version}` }));
-  } else if (state.horizonPending[1]) {
+  } else if (state.horizonPending[START_HORIZON]) {
     statusStrip.appendChild(
       el("span", {
         className: "loading-message",
@@ -205,8 +212,9 @@ function renderErrorBox() {
     const detail = state.readyError && state.readyError.message ? `: ${state.readyError.message}` : ".";
     messages.push(`API not ready${detail}`);
   }
-  if (!state.horizonPending[1] && !state.forecastsByHorizon[1]) {
-    const detail = state.horizonErrors[1] && state.horizonErrors[1].message ? ` ${state.horizonErrors[1].message}` : "";
+  if (!state.horizonPending[START_HORIZON] && !state.forecastsByHorizon[START_HORIZON]) {
+    const error = state.horizonErrors[START_HORIZON];
+    const detail = error && error.message ? ` ${error.message}` : "";
     messages.push(`Could not load the forecast data.${detail}`);
   }
 
@@ -227,7 +235,6 @@ function renderWarningBanner() {
   if (current.warning) {
     warningBanner.appendChild(el("p", { text: current.warning }));
   }
-  warningBanner.appendChild(el("p", { text: "Not an official Ministry of Health tool." }));
 }
 
 function renderTileMap() {
@@ -271,7 +278,7 @@ function renderSidePanel() {
   clearChildren(sidePanel);
   const district = state.selectedDistrict;
   const displayName = DISPLAY_NAMES[district] || district;
-  const base = state.forecastsByHorizon[1];
+  const base = state.forecastsByHorizon[START_HORIZON];
   if (!base) return;
   const baseArea = base.areas.find((area) => area.district === district);
 
@@ -296,7 +303,7 @@ function renderSidePanel() {
 
   const tbody = el("tbody");
   for (const horizon of HORIZONS) {
-    const horizonLabel = `+${horizon} week${horizon === 1 ? "" : "s"}`;
+    const horizonLabel = `+${horizon} weeks`;
     let weekCell;
     let casesCell;
 
@@ -328,7 +335,7 @@ function renderSidePanel() {
       { className: "accuracy-note" },
       [
         document.createTextNode(
-          "Average error 10.6 cases per area-week at +1 week, 6.5% lower than 'same as this week' " +
+          "Average error 15.0 cases per area-week at +4 weeks, 12.1% lower than 'same as this week' " +
             "(MAE, test years 2021–2025). "
         ),
         el("a", { text: "How this was measured", attrs: { href: RESULTS_URL, target: "_blank", rel: "noopener" } }),

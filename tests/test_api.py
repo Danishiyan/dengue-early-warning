@@ -247,6 +247,13 @@ def test_home_page_has_the_main_structural_elements():
         assert f'id="{element_id}"' in response.text
 
 
+def test_home_page_always_says_it_is_not_official():
+    """The sentence used to be part of the stale warning, so it vanished with fresh data."""
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    header = page.split("</header>")[0]
+    assert "not an official Ministry of Health tool" in header
+
+
 def test_static_index_html_is_served():
     assert client.get("/static/index.html").status_code == 200
 
@@ -261,13 +268,25 @@ def test_app_js_accuracy_note_matches_published_numbers():
     """The dashboard's accuracy line must stay traceable to the official results record."""
     with open(PROJECT_ROOT / "reports" / "horizons_summary.csv", newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
-    horizon_1 = next(row for row in rows if row["horizon"] == "1")
-    macro_mae = round(float(horizon_1["macro_model"]), 1)
-    lead_pct = round(float(horizon_1["lead_vs_best_pct"]), 1)
+    start = next(row for row in rows if row["horizon"] == "4")
+    macro_mae = round(float(start["macro_model"]), 1)
+    lead_pct = round(float(start["lead_vs_best_pct"]), 1)
 
     script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
-    assert str(macro_mae) in script
-    assert str(lead_pct) in script
+    assert f"Average error {macro_mae} cases per area-week at +4 weeks, {lead_pct}% lower" in script
+
+
+def test_dashboard_starts_with_four_weeks_and_hides_one_week():
+    """The 1-week forecast is for a week that is already over when its data arrives, so the
+    dashboard leaves it out. The API still serves it."""
+    page = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    buttons = re.findall(r'data-weeks-ahead="(\d)" aria-pressed="(\w+)"', page)
+    assert buttons == [("2", "false"), ("4", "true")]
+
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    assert "const HORIZONS = [2, 4];" in script
+    assert "const START_HORIZON = 4;" in script
+    assert client.get("/forecasts?weeks_ahead=1").status_code == 200
 
 
 def test_style_css_hides_elements_with_the_hidden_attribute():
