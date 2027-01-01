@@ -4,16 +4,20 @@ import pandas as pd
 import requests
 
 from src.check_data import (
+    MAX_LAG,
     READY_TRIES,
     RECENT_WEEKS,
     build_summary,
+    copied_weeks,
     data_age_weeks,
     incomplete_weeks,
     live_data_hash,
+    mixed_up_weeks,
     needs_redeploy,
     validate,
     weather_gap,
     weeks_outside_skip,
+    weeks_used_today,
 )
 
 AREAS = [f"Area{i}" for i in range(26)]
@@ -213,3 +217,71 @@ def test_summary_reports_live_data_and_redeploy():
     assert "- live service data: 3ea35dea037c" in summary
     assert "- redeploy requested: yes" in summary
     assert "- live service data: unknown" in build_summary(df, [], 0, None, "abc")
+
+
+def ranked_data(weeks: int = 20) -> pd.DataFrame:
+    """Area0 always has the fewest cases and Area25 the most; every week is a little higher."""
+    df = good_data(weeks)
+    df["cases"] = df["district"].str.removeprefix("Area").astype(int) * 10 + df["cases"]
+    return df
+
+
+def week_start(df: pd.DataFrame, position: int) -> pd.Timestamp:
+    return sorted(df["start_date"].unique())[position]
+
+
+def test_normal_weeks_are_neither_mixed_up_nor_copied():
+    df = ranked_data()
+    assert mixed_up_weeks(df) == []
+    assert copied_weeks(df) == []
+
+
+def test_week_with_cases_in_the_wrong_areas_is_flagged():
+    df = ranked_data()
+    bad = week_start(df, 10)
+    rows = df["start_date"] == bad
+    df.loc[rows, "cases"] = df.loc[rows, "cases"].to_numpy()[::-1]  # highest count to lowest area
+    assert validate(df) == []  # every single number is still valid
+    assert mixed_up_weeks(df) == [bad]  # and the good week after it is not blamed
+
+
+def test_big_outbreak_in_every_area_is_not_mixed_up():
+    df = ranked_data()
+    rows = df["start_date"] >= week_start(df, 10)
+    df.loc[rows, "cases"] *= 5
+    assert mixed_up_weeks(df) == []
+
+
+def test_exact_copy_of_the_week_before_is_flagged():
+    df = ranked_data()
+    bad = week_start(df, 10)
+    rows = df["start_date"] == bad
+    df.loc[rows, "cases"] -= 1  # each week is 1 higher, so this repeats the week before
+    assert copied_weeks(df) == [bad]
+
+
+def test_one_different_area_is_not_a_copy():
+    df = ranked_data()
+    rows = df["start_date"] == week_start(df, 10)
+    df.loc[rows, "cases"] -= 1
+    df.loc[rows & (df["district"] == "Area3"), "cases"] += 1
+    assert copied_weeks(df) == []
+
+
+def test_only_weeks_read_by_todays_forecast_count_as_used():
+    df = ranked_data()
+    newest_trusted = -RECENT_WEEKS - 1
+    first_used = week_start(df, newest_trusted - MAX_LAG)
+    last_used = week_start(df, newest_trusted)
+    too_old = week_start(df, newest_trusted - MAX_LAG - 1)
+    skipped = week_start(df, -RECENT_WEEKS)
+    flagged = [too_old, first_used, last_used, skipped]
+    assert weeks_used_today(df, flagged) == [first_used, last_used]
+
+
+def test_summary_lists_mixed_up_and_copied_weeks():
+    df = ranked_data()
+    first, second = week_start(df, 5), week_start(df, 6)
+    summary = build_summary(df, [], 0, None, "abc", mixed_up=[first], copied=[second])
+    assert f"wrong areas): {first.date()}" in summary
+    assert f"week before): {second.date()}" in summary

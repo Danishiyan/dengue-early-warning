@@ -6,6 +6,7 @@
 | **Areas** | 26 health areas: the 25 districts + Kalmunai (a separate regional health area) |
 | **Size** | 26,753 rows · columns `year, week, start_date, end_date, district, cases` |
 | **Quality checks** | 0 missing values · 0 duplicate (year, week, area) rows · two date formats in the source, unified while loading |
+| **Known source faults** | 3 weeks with cases in the wrong areas (starting 2026-03-30, 2026-06-08, 2026-09-07) · 4 weeks that are exact copies of the week before (2012-01-21, 2021-12-18, 2025-02-08, 2026-06-22). `src/check_data.py` finds them; they are still in the training data |
 
 **Weather (v1.1.0 experiment):** daily rain, mean temperature and mean humidity for each area's main town from the [Open-Meteo historical weather API](https://open-meteo.com/en/docs/historical-weather-api) (weather data by Open-Meteo.com, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), October 2009 to two days ago, turned into weekly features. Each point was checked to lie inside Sri Lanka (the place-name lookup first put Matara in Indonesia).
 
