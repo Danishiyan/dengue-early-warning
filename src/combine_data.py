@@ -85,6 +85,7 @@ def combine_files(raw_csv: Path = RAW_CSV, ndcu_csv: Path = NDCU_CSV) -> pd.Data
 
 if __name__ == "__main__":
     setup_logging()
-    NDCU_CSV.parent.mkdir(parents=True, exist_ok=True)
-    NDCU_CSV.write_bytes(download(TABLE_URL))
+    if not NDCU_CSV.exists():  # the Docker build and src.ndcu_update put the table there first
+        NDCU_CSV.parent.mkdir(parents=True, exist_ok=True)
+        NDCU_CSV.write_bytes(download(TABLE_URL))
     combine_files()

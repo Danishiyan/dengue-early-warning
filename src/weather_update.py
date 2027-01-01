@@ -4,8 +4,9 @@ Each run asks Open-Meteo only for the days after the last saved one, plus the ne
 again, because the archive can still correct them. A missed run is filled by the next one. It is
 one small request per week, so the free limit that broke a deploy on 4 December 2026 is far away.
 
-    python -m src.weather_update          # the published table + the newest days
-    python -m src.weather_update --new    # start from the pinned snapshot instead (first run only)
+    python -m src.weather_update               # the published table + the newest days
+    python -m src.weather_update --published   # only download the published table
+    python -m src.weather_update --new         # start from the pinned snapshot (first run only)
 
 The result is saved to data/external/weather_daily.csv. Publishing it is a separate step.
 """
@@ -83,7 +84,9 @@ def update(path: Path = WEATHER_CSV, today: date | None = None, fetch=fetch_weat
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Add the newest days to the weather table.")
-    parser.add_argument("--new", action="store_true", help="start from the pinned snapshot")
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument("--new", action="store_true", help="start from the pinned snapshot")
+    start.add_argument("--published", action="store_true", help="download the table, add nothing")
     args = parser.parse_args()
     setup_logging()
     check_locations(WEATHER["locations"])
@@ -93,4 +96,5 @@ if __name__ == "__main__":
         # If this fails, the run stops: starting again from less data could lose days.
         WEATHER_CSV.parent.mkdir(parents=True, exist_ok=True)
         WEATHER_CSV.write_bytes(download(WEATHER["table"]))
-    update()
+    if not args.published:
+        update()

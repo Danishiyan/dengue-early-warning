@@ -3,7 +3,7 @@
 import hashlib
 import subprocess
 
-from src.provenance import build_provenance, code_commit, code_dirty, sha256
+from src.provenance import CONFIG, build_provenance, code_commit, code_dirty, sha256
 
 
 def test_sha256_matches_hashlib_and_changes_with_content(tmp_path):
@@ -56,3 +56,18 @@ def test_build_provenance_has_the_expected_keys():
     }
     assert isinstance(record["code_dirty"], bool)
     assert record["data"]["weather_end"] >= record["data"]["weather_start"]
+
+
+def test_reports_are_recorded_only_when_the_data_uses_them(tmp_path, monkeypatch):
+    weather = tmp_path / "weather.csv"
+    weather.write_text("date\n2026-12-20\n")
+    table = tmp_path / "ndcu.csv"
+    table.write_text("start_date\n2026-12-14\n")
+    raw = tmp_path / "raw.csv"
+    paths = {"raw_csv": raw, "raw_rda": raw, "ndcu_weekly": table, "weather_daily": weather}
+    monkeypatch.setitem(CONFIG, "paths", paths)
+
+    raw.write_text("start_date\n2026-09-07\n")
+    assert build_provenance()["data"]["ndcu_csv_sha256"] is None
+    raw.write_text("start_date,source\n2026-12-14,ndcu\n")
+    assert build_provenance()["data"]["ndcu_csv_sha256"] == sha256(table)

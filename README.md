@@ -26,16 +26,16 @@ take ~50 s while the free server wakes up).
 *Live data, 4 Dec 2026 (v1.7.0) — source data ends 7 Sep 2026, so forecasts are marked stale.*
 
 ## What it does
-**Timing limitation:** the API skips four recent reporting weeks. Under an origin-plus-four-weeks
+**Timing limitation:** this was measured with denguedatahub only, where the API skips four recent reporting weeks. Under an origin-plus-four-weeks
 issue-date proxy, validation gives median effective lead times of −21, −14 and 0 days for the
 1-, 2- and 4-week horizons. These nominal horizons are measured from the input week, not today's
 date. This is a research demo; operational early-warning alerts are not validated.
 [Timing and alert backtest](docs/ALERT_VALIDATION.md).
 
 - Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
-- Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports.
+- Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports and, since June 2026, the National Dengue Control Unit's weekly PDF reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
-- Keeps itself up to date: every deploy fetches the latest case data and retrains when the data or the code changed, with a pinned, checksum-verified weather snapshot; a weekly check triggers a redeploy when the source publishes new weeks.
+- Keeps itself up to date: every deploy fetches the latest case data and retrains when the data or the code changed, with weather tables prepared outside the build; a weekly check triggers a redeploy when the history source publishes new weeks.
 
 ## Results
 Average MAE 2021–2025, cases per area per week (lower is better). Published numbers come from one canonical
@@ -62,8 +62,10 @@ On outbreak weeks, the served configurations have 2.2% / −4.7% / 11.0% lower M
 ```mermaid
 flowchart TD
     A["MoH weekly data (.rda)"] -->|download_data.py| B[("dengue_weekly.csv")]
+    P["Weekly NDCU reports (PDF, via ReliefWeb)"] -->|ndcu_update.py: sums checked| N[("ndcu_weekly.csv, GitHub release")]
+    N -->|combine_data.py| B
     B -->|features.py| C[("features.csv")]
-    W["Open-Meteo weather: pinned snapshot (GitHub release)"] -->|weather_snapshot.py: SHA-256 check| X[("weather_daily.csv")]
+    W["Open-Meteo weather archive"] -->|weather_update.py| X[("weather_daily.csv, GitHub release")]
     X -->|features.py: weather blocks for 4-week model| C
     C -->|baselines.py| D["Baselines: MAE 11.34"]
     C -->|train.py| E["Gradient boosting: one model per horizon"]
@@ -90,8 +92,9 @@ Solid arrows show data flow (labelled with the script that runs each step); dash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 
-python -m src.download_data && python -m src.weather_snapshot && python -m src.features
-python -m src.train   # weather_snapshot = the pinned weather copy; download_weather fetches fresh data
+python -m src.download_data && python -m src.combine_data      # history + weekly reports
+python -m src.weather_update --published                       # current weather table
+python -m src.features && python -m src.train
 python -m pytest -v
 
 uvicorn src.api:app --reload        # http://127.0.0.1:8000/docs
@@ -115,28 +118,29 @@ curl http://localhost:8000/forecast/colombo
 | `GET /health` | `{"status": "ok"}` (used by the cloud and the CI smoke test to check the app is alive) |
 | `GET /ready` | Every model and the data load successfully, plus provenance (see the [model card](docs/MODEL_CARD.md#operations-v13)); 503 if not |
 | `GET /areas` | The 26 area names |
-| `GET /forecast/{area}?weeks_ahead=` | The latest fully reported week (under the four-week reporting-delay rule) and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
+| `GET /forecast/{area}?weeks_ahead=` | The latest complete week and the forecast that many weeks later (1, 2 or 4; default 1; anything else returns 422) |
 
-`GET /forecast/colombo?weeks_ahead=1`
+`GET /forecast/colombo?weeks_ahead=4` on 1 January 2027
 ```json
 {
   "district": "Colombo",
-  "based_on_week": "2026-08-10",
-  "cases_that_week": 584,
-  "weeks_ahead": 1,
-  "forecast_week_starting": "2026-08-17",
-  "forecast_cases": 495.6,
-  "weeks_still_being_reported": 4,
-  "data_last_week": "2026-09-07",
-  "data_age_weeks": 11,
-  "stale": true,
-  "warning": "Stale forecast: the newest data is from 2026-09-07 (11 weeks old); the forecast week has already passed.",
-  "model_version": "1.7.0 (v1 features)"
+  "based_on_week": "2026-12-14",
+  "cases_that_week": 715,
+  "weeks_ahead": 4,
+  "forecast_week_starting": "2027-01-11",
+  "forecast_cases": 579.1,
+  "weeks_still_being_reported": 0,
+  "data_last_week": "2026-12-14",
+  "data_age_weeks": 2,
+  "stale": false,
+  "warning": null,
+  "model_version": "1.7.0 (v3a features)"
 }
 ```
 
 ## Data and licence
 - Dengue cases: Weekly Epidemiological Reports, Ministry of Health, Sri Lanka, via the [denguedatahub](https://github.com/thiyangt/denguedatahub) R package (GPL-3).
+- Since 8 June 2026: Weekly Dengue Update, National Dengue Control Unit, Ministry of Health, Sri Lanka, downloaded from [ReliefWeb](https://reliefweb.int).
 - Weather: [Open-Meteo](https://open-meteo.com) historical archive, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Project structure
