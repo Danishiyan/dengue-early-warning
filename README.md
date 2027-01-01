@@ -35,7 +35,7 @@ date. This is a research demo; operational early-warning alerts are not validate
 - Shows a live dashboard: a tile map of all 26 areas with the +1/+2/+4-week forecast, a data-freshness strip and a stale-data warning.
 - Forecasts dengue cases 1, 2 and 4 weeks ahead for each of Sri Lanka's 26 health areas, from the Ministry of Health's weekly case reports and, since June 2026, the National Dengue Control Unit's weekly PDF reports.
 - Serves predictions through a FastAPI service that flags stale forecasts, reports model provenance, and rate-limits callers.
-- Keeps itself up to date: every deploy fetches the latest case data and retrains when the data or the code changed, with weather tables prepared outside the build; a weekly check triggers a redeploy when the history source publishes new weeks.
+- Keeps itself up to date: every deploy fetches the latest case data and retrains when the data or the code changed, and a scheduled check collects new dengue reports and weather twice a week, checks them and triggers the redeploy.
 
 ## Results
 Average MAE 2021–2025, cases per area per week (lower is better). Published numbers come from one canonical
@@ -73,7 +73,9 @@ flowchart TD
     F --> G["FastAPI service"]
     G --> H["Docker image"]
     H -->|auto-deploy from main| R["Render (live)"]
-    K["Weekly data check (GitHub Actions)"] -->|deploy hook when the source has new weeks| R
+    K["Data check, twice a week (GitHub Actions)"] -->|deploy hook when there is new dengue data| R
+    K -->|new reports and weather, only if every check passed| N
+    K --> X
     J["GitHub Actions CI: lint, test, build"] -.-> H
 ```
 
@@ -84,7 +86,7 @@ Solid arrows show data flow (labelled with the script that runs each step); dash
 - Fixed a cloud build that froze for 16 minutes (OpenMP thread oversubscription in a small container) — now ~1.5 minutes — [story](docs/DEPLOYMENT.md).
 - Decision rules (adopt weather? which baseline wins?) are written down before each experiment runs, and later corrections are labelled as corrections — [docs/EXPERIMENT_PLAN.md](docs/EXPERIMENT_PLAN.md).
 - Published numbers come from one canonical CI environment, not whichever machine happened to train the model — [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
-- Every forecast carries a staleness flag; training records data/code/environment provenance exposed by `/ready`. A separate weekly job checks source-data quality and freshness and, when the source publishes new weeks, triggers an automatic retrain and redeploy — [details](docs/DEPLOYMENT.md).
+- Every forecast carries a staleness flag; training records data/code/environment provenance exposed by `/ready`. A scheduled job collects new reports and weather, checks their quality and freshness and, when there is a new dengue week, triggers an automatic retrain and redeploy — [details](docs/DEPLOYMENT.md).
 - Automated tests, CI on pull requests to `main` and pushes to `main`, a Docker container smoke test, a per-IP rate limit and a written rollback procedure — [docs/ROLLBACK.md](docs/ROLLBACK.md). Run `python -m pytest -q` for the current test count.
 
 ## Quick start

@@ -22,6 +22,9 @@ All notable changes to this project are listed here. The format follows
   releases. Its forecasts start from December 2026 instead of August. The published results for 2021
   to 2025 are unchanged (`docs/DATA.md`).
 - `/ready` also reports the checksum of the NDCU table (`ndcu_csv_sha256`).
+- The data check runs on Mondays and Thursdays and keeps the live service current: it collects new
+  reports and weather, checks the joined data, updates the two release tables and redeploys when there
+  is new dengue data (`docs/DEPLOYMENT.md`).
 - Only denguedatahub's newest weeks are skipped as "still being reported", and the API returns the
   real number of skipped weeks instead of a fixed 4.
 ### Fixed
