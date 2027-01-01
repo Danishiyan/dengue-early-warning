@@ -112,6 +112,16 @@ def test_bad_report_is_reported_and_the_others_are_used(fake_reports, tmp_path):
     assert cases(tmp_path / "t.csv") == {"2026-11-30": 118, "2026-12-07": 130}
 
 
+def test_older_bad_report_is_no_problem_when_the_next_one_repeats_its_week(fake_reports, tmp_path):
+    pages = {
+        nu.FEED_URL: feed(PDF.format(50), PDF.format(49)),
+        PDF.format(50): b"week 50",
+        PDF.format(49): b"broken",
+    }
+    assert nu.update([], new=True, get=fake_get(pages), path=tmp_path / "t.csv") == []
+    assert cases(tmp_path / "t.csv") == {"2026-11-30": 118, "2026-12-07": 130}
+
+
 def test_week_without_a_report_is_listed():
     table = nu.merge(
         [

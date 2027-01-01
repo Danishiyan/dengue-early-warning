@@ -2,7 +2,8 @@ name: Data check
 
 on:
   schedule:
-    - cron: "17 2 * * 1"
+    # Monday and Thursday: the reports come out 5 to 9 days after their week ends.
+    - cron: "17 2 * * 1,4"
   workflow_dispatch:
     inputs:
       force_redeploy:
@@ -11,8 +12,11 @@ on:
         default: false
 
 permissions:
-  contents: read
+  contents: write # to update the two data tables in the releases
   issues: write
+
+concurrency:
+  group: data-check
 
 jobs:
   check:
@@ -27,6 +31,16 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Collect new dengue reports
+        id: reports
+        # A failure here doesn't stop the run: the other data is still checked and used, and the
+        # last step ends the run red.
+        continue-on-error: true
+        run: python -m src.ndcu_update
+      - name: Collect new weather
+        id: weather
+        continue-on-error: true
+        run: python -m src.weather_update
       - name: Check data
         id: check
         # Each step gets its own empty $GITHUB_STEP_SUMMARY file, so keep a copy of this step's
@@ -46,9 +60,17 @@ jobs:
           else
             gh issue comment "$number" --repo "${{ github.repository }}" --body-file data-check-summary.md
           fi
-      - name: Redeploy the live service when the source has new data
+      - name: Publish the tables
+        # Only reached when every check passed, so a faulty week never gets into the releases.
+        # The feed still has it at the next run. The build downloads these two files.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload ndcu-weekly data/external/ndcu_weekly.csv --clobber
+          gh release upload weather-daily data/external/weather_daily.csv --clobber
+      - name: Redeploy the live service when there is new dengue data
         # check_data sets "redeploy" only when every check passed and the live service
-        # (/ready provenance) was trained on a different source file. The Render deploy hook
+        # (/ready provenance) was trained on other dengue files. The Render deploy hook
         # rebuilds the image, which downloads the new data and retrains the model.
         # A manual run can force it, to prove that the hook works without waiting for new data.
         if: steps.check.outputs.redeploy == 'true' || inputs.force_redeploy
@@ -62,8 +84,13 @@ jobs:
           curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
           echo "Redeploy requested: Render is rebuilding with the newest data." >> "$GITHUB_STEP_SUMMARY"
       - name: Fail if the live service could not be read
-        # Without its data hash nobody knows whether a redeploy is needed. A green run would hide that.
+        # Without its data hashes nobody knows whether a redeploy is needed. A green run would hide that.
         if: steps.check.outputs.live_unknown == 'true'
         run: |
           echo "::error::The live service did not answer, so new data could have been missed. Run this workflow again."
+          exit 1
+      - name: Fail if the newest reports or weather could not be collected
+        if: steps.reports.outcome == 'failure' || steps.weather.outcome == 'failure'
+        run: |
+          echo "::error::The newest data is incomplete. See the steps 'Collect new dengue reports' and 'Collect new weather'."
           exit 1

@@ -1,13 +1,14 @@
-"""Weekly check that the upstream dengue data is still well-formed and not too old.
+"""Check that the dengue data is well-formed and current before the live service uses it.
 
-Downloads the .rda to a temp folder (never touches data/raw), runs it through the same
-rda_to_csv conversion used by the pipeline, and reports problems without changing any
-tracked file. Meant to run on a schedule (.github/workflows/data-check.yml).
+Downloads the history (.rda) to a temp folder (never touches data/raw) and joins it with the
+weekly NDCU table, exactly like the build does. The workflow (.github/workflows/data-check.yml)
+runs src.ndcu_update and src.weather_update first, so this checks the newest tables before they
+are published.
 
-It also compares the source file with the one the live service was trained on (the
-dengue_rda_sha256 in the service's /ready provenance). When the source has new data and
-passes every check, it sets the `redeploy` output, and the workflow asks Render to rebuild,
-which downloads the new data and retrains the model.
+It also compares the two dengue files with those the live service was trained on (the checksums in
+the service's /ready provenance). When one has new data and every check passes, it sets the
+`redeploy` output. The workflow then publishes the tables and asks Render to rebuild, which
+downloads the new data and retrains the model.
 
 If the live service can't be read after several tries, the check can't tell whether a
 redeploy is needed. It then sets `live_unknown`, and the workflow ends red instead of green.
@@ -25,10 +26,13 @@ from pathlib import Path
 import pandas as pd
 import requests
 
+from src.combine_data import NDCU, NDCU_CSV, combine
 from src.config import load_config
 from src.download_data import RAW_URL, download_rda, rda_to_csv
-from src.download_weather import FIRST_WAIT_SECONDS, RETRY_STATUSES, wait_seconds
+from src.download_weather import FIRST_WAIT_SECONDS, RETRY_STATUSES, WEATHER_CSV, wait_seconds
+from src.features import skipped_weeks
 from src.log import setup_logging
+from src.ndcu_update import TABLE_URL, download, read_table
 from src.provenance import sha256
 
 logger = logging.getLogger(__name__)
@@ -45,7 +49,6 @@ DROP_RATIO = 0.25
 MIN_LEVEL = 20  # ignore areas whose recent median is under 20 cases (too small to judge)
 MIN_AREAS_DROPPED = 5
 SCAN_WEEKS = 12
-RECENT_WEEKS = CONFIG["data"]["recent_weeks"]  # the API already skips these newest weeks
 MAX_LAG = CONFIG["data"]["max_lag"]  # a forecast reads its own week and this many weeks before it
 # Mixed-up-week guard: the areas' usual order (Colombo high, Mannar low, ...) hardly changes from
 # week to week. Rank match = correlation between a week's ranking and the ranking of the 4-week
@@ -54,7 +57,9 @@ MAX_LAG = CONFIG["data"]["max_lag"]  # a forecast reads its own week and this ma
 MIN_RANK_MATCH = 0.15
 LIVE_URL = CONFIG["deploy"]["live_url"]
 READY_TRIES = 5  # waits of 30, 60, 120 and 240 s in between: enough for a sleeping server to wake
-WEATHER_END = pd.Timestamp(CONFIG["weather"]["snapshot"]["end"])
+# The live service retrains when one of these files is new. New weather alone is not enough: it
+# changes at every run, but without a new dengue week the forecast week stays the same.
+DENGUE_HASHES = ["dengue_rda_sha256", "ndcu_csv_sha256"]
 
 
 def validate(df: pd.DataFrame) -> list[str]:
@@ -127,35 +132,34 @@ def incomplete_weeks(df: pd.DataFrame) -> list[pd.Timestamp]:
 
 
 def weeks_outside_skip(df: pd.DataFrame, flagged: list[pd.Timestamp]) -> list[pd.Timestamp]:
-    """Flagged weeks older than the newest RECENT_WEEKS weeks.
+    """Flagged weeks that the API doesn't skip.
 
-    The API never forecasts from the newest RECENT_WEEKS weeks, so an incomplete week there is
-    expected. A flagged week before that window would feed straight into today's forecasts.
+    The API never forecasts from weeks that are still being reported, so an incomplete week there
+    is expected. Any other flagged week would feed straight into today's forecasts.
     """
-    weeks = sorted(pd.to_datetime(df["start_date"]).unique())
-    if len(weeks) <= RECENT_WEEKS:
-        return []  # every week is inside the skip
-    first_skipped = pd.Timestamp(weeks[-RECENT_WEEKS])
-    return [week for week in flagged if week < first_skipped]
+    skipped = skipped_weeks(df)
+    return [week for week in flagged if week not in skipped]
 
 
-def weather_gap(df: pd.DataFrame, weather_end: pd.Timestamp = WEATHER_END) -> str | None:
-    """A problem message when the newest dengue week starts after the weather snapshot ends.
+def weather_gap(df: pd.DataFrame, weather_end: pd.Timestamp) -> str | None:
+    """A problem message when the weather table doesn't cover the whole newest dengue week.
 
-    Retraining then would leave the newest weeks without weather features, so the check
-    fails (and blocks the redeploy) until the snapshot is refreshed (docs/DATA.md).
+    Retraining then would leave that week without weather features, so the check fails (and
+    blocks the redeploy) until the weather is there.
     """
-    newest = pd.to_datetime(df["start_date"]).max()
-    if newest <= weather_end:
+    newest_end = pd.to_datetime(df["end_date"]).max()
+    if newest_end <= weather_end:
         return None
     return (
-        f"newest dengue week {newest.date()} is after the weather snapshot's end "
-        f"{weather_end.date()}: refresh the snapshot before redeploying (docs/DATA.md)"
+        f"the newest dengue week ends on {newest_end.date()}, but the weather table ends on "
+        f"{weather_end.date()} (docs/DATA.md)"
     )
 
 
-def live_data_hash(url: str = LIVE_URL, get=requests.get, sleep=time.sleep) -> str | None:
-    """The dengue_rda_sha256 prefix the live service reports in /ready, or None if unknown.
+def live_data_hashes(
+    url: str = LIVE_URL, get=requests.get, sleep=time.sleep
+) -> dict[str, str] | None:
+    """The start of each dengue file's checksum in the live /ready, or None if unknown.
 
     The free server may be asleep, so allow a long timeout and try again after temporary
     failures (429, 5xx, no connection). One try was not enough: on 21 Dec 2026 a single 502
@@ -168,13 +172,15 @@ def live_data_hash(url: str = LIVE_URL, get=requests.get, sleep=time.sleep) -> s
             response = get(f"{url}/ready", timeout=120)
             if response.status_code not in RETRY_STATUSES:
                 response.raise_for_status()
-                return response.json()["provenance"]["dengue_rda_sha256"] or None
+                provenance = response.json()["provenance"]
+                hashes = {name: provenance[name] for name in DENGUE_HASHES}
+                return hashes if all(hashes.values()) else None
             problem = f"HTTP {response.status_code}"
             wait = wait_seconds(response, attempt)
         except (requests.ConnectionError, requests.Timeout) as error:
             problem = type(error).__name__
         except (requests.RequestException, KeyError, TypeError, ValueError) as error:
-            logger.warning("Could not read the live service's data hash: %s", error)
+            logger.warning("Could not read the live service's data hashes: %s", error)
             return None
 
         logger.warning("Live service: %s (try %d of %d)", problem, attempt + 1, READY_TRIES)
@@ -183,12 +189,12 @@ def live_data_hash(url: str = LIVE_URL, get=requests.get, sleep=time.sleep) -> s
     return None
 
 
-def needs_redeploy(new_hash: str, live_prefix: str | None) -> bool:
-    """True when the live service was trained on a different source file.
+def needs_redeploy(new: dict[str, str], live: dict[str, str] | None) -> bool:
+    """True when the live service was trained on another version of a dengue file.
 
-    /ready shows only the first characters of the hash, so compare by prefix.
+    /ready shows only the first characters of each hash, so compare by prefix.
     """
-    return live_prefix is not None and not new_hash.startswith(live_prefix)
+    return live is not None and any(not new[name].startswith(live[name]) for name in DENGUE_HASHES)
 
 
 def data_age_weeks(df: pd.DataFrame, today: date) -> int:
@@ -224,9 +230,10 @@ def copied_weeks(df: pd.DataFrame) -> list[pd.Timestamp]:
 
 def weeks_used_today(df: pd.DataFrame, flagged: list[pd.Timestamp]) -> list[pd.Timestamp]:
     """Flagged weeks that today's forecasts read: the newest trusted week and its lag weeks."""
-    weeks = sorted(pd.to_datetime(df["start_date"]).unique())
-    trusted = weeks[: len(weeks) - RECENT_WEEKS]
-    used = {pd.Timestamp(week) for week in trusted[-(MAX_LAG + 1) :]}
+    skipped = skipped_weeks(df)
+    weeks = [pd.Timestamp(week) for week in sorted(pd.to_datetime(df["start_date"]).unique())]
+    trusted = [week for week in weeks if week not in skipped]
+    used = set(trusted[-(MAX_LAG + 1) :])
     return sorted(week for week in set(flagged) if week in used)
 
 
@@ -237,7 +244,7 @@ def build_summary(
     old_hash: str | None,
     new_hash: str,
     flagged: list[pd.Timestamp] | None = None,
-    live_hash: str | None = None,
+    live_hashes: dict[str, str] | None = None,
     redeploy: bool = False,
     mixed_up: list[pd.Timestamp] | None = None,
     copied: list[pd.Timestamp] | None = None,
@@ -252,12 +259,13 @@ def build_summary(
         f"- rows: {len(df)}",
         f"- areas: {df['district'].nunique()}",
         f"- newest week: {pd.to_datetime(df['start_date']).max().date()}",
+        f"- weeks from NDCU reports: {count_report_weeks(df)}",
         f"- age: {age} week(s)",
         f"- hash changed: {hash_changed}",
         f"- incomplete-looking weeks: {format_weeks(flagged or [])}",
         f"- mixed-up weeks (cases in the wrong areas): {format_weeks(mixed_up or [])}",
         f"- copied weeks (same as the week before): {format_weeks(copied or [])}",
-        f"- live service data: {live_hash or 'unknown'}",
+        f"- live service data: {', '.join(live_hashes.values()) if live_hashes else 'unknown'}",
         f"- redeploy requested: {'yes' if redeploy else 'no'}",
         f"- problems: {len(problems)}",
     ]
@@ -265,6 +273,12 @@ def build_summary(
         lines.append("")
         lines.extend(f"- {p}" for p in problems)
     return "\n".join(lines) + "\n"
+
+
+def count_report_weeks(df: pd.DataFrame) -> int:
+    if "source" not in df.columns:
+        return 0
+    return df.loc[df["source"] == NDCU, "start_date"].nunique()
 
 
 def format_weeks(weeks: list[pd.Timestamp]) -> str:
@@ -288,20 +302,31 @@ def write_github_output(name: str, value: str) -> None:
             f.write(f"{name}={value}\n")
 
 
+def use_published(path: Path, url: str) -> None:
+    """Download the published table when the workflow didn't collect a newer one."""
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(download(url))
+
+
 def main() -> int:
+    use_published(NDCU_CSV, TABLE_URL)
+    use_published(WEATHER_CSV, CONFIG["weather"]["table"])
+    weather_end = pd.read_csv(WEATHER_CSV, usecols=["date"], parse_dates=["date"])["date"].max()
+
     with tempfile.TemporaryDirectory() as tmp:
         rda_path = Path(tmp) / "srilanka_weekly_data.rda"
         csv_path = Path(tmp) / "dengue_weekly.csv"
         download_rda(RAW_URL, rda_path)
-        df = rda_to_csv(rda_path, csv_path)
+        df = combine(rda_to_csv(rda_path, csv_path), read_table(NDCU_CSV.read_bytes()))
 
         problems = validate(df)
         flagged = incomplete_weeks(df)
         at_risk = weeks_outside_skip(df, flagged)
         if at_risk:
             problems.append(
-                f"week(s) {format_weeks(at_risk)} look incomplete but are older than the "
-                f"{RECENT_WEEKS}-week skip, so today's forecasts use them"
+                f"week(s) {format_weeks(at_risk)} look incomplete but are not skipped, "
+                "so today's forecasts use them"
             )
         mixed_up = mixed_up_weeks(df)
         copied = copied_weeks(df)
@@ -311,7 +336,7 @@ def main() -> int:
                 f"week(s) {format_weeks(used_today)} are mixed up or copied, "
                 "and today's forecasts use them"
             )
-        gap = weather_gap(df)
+        gap = weather_gap(df, weather_end)
         if gap:
             problems.append(gap)
         age = data_age_weeks(df, date.today())
@@ -323,10 +348,11 @@ def main() -> int:
             record = json.loads(provenance_path.read_text(encoding="utf-8"))
             old_hash = record.get("data", {}).get("dengue_rda_sha256")
 
-        live_hash = live_data_hash()
-        if live_hash is None:
+        live = live_data_hashes()
+        if live is None:
             write_github_output("live_unknown", "true")
-        redeploy = not problems and needs_redeploy(new_hash, live_hash)
+        new = {"dengue_rda_sha256": new_hash, "ndcu_csv_sha256": sha256(NDCU_CSV)}
+        redeploy = not problems and needs_redeploy(new, live)
         if redeploy:
             write_github_output("redeploy", "true")
 
@@ -337,7 +363,7 @@ def main() -> int:
             old_hash,
             new_hash,
             flagged,
-            live_hash,
+            live,
             redeploy,
             mixed_up,
             copied,

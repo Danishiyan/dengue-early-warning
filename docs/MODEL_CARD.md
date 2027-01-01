@@ -144,7 +144,7 @@ same number of weeks in each test year.
   and the data, returns 503 on failure, and reports provenance.
 - **Provenance:** every trained model records its data checksums (`dengue_rda_sha256`, `ndcu_csv_sha256`, `weather_csv_sha256`),
   git commit and training environment (Python, platform, scikit-learn version), surfaced via `/ready`.
-- **Weekly data check:** a scheduled job re-downloads and validates the source data, failing on malformed data
+- **Data check (twice a week):** a scheduled job collects and validates new reports and weather, failing on malformed data
   and opening a "Data source is late" GitHub issue when the newest week is too old.
 - **Rate limit:** 60 requests per minute per client IP (`rate_limit.per_minute`); `/health` and `/ready` are
   exempt.

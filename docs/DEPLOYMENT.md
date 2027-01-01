@@ -5,7 +5,7 @@ The same Docker image is deployed to **Render** (free web service, Singapore reg
 | | |
 |---|---|
 | **Live URL** | https://dengue-early-warning-lwgf.onrender.com/docs |
-| **Deploys** | Automatically on every merge to `main` (after CI passes on the PR), and when the weekly data check finds new source data (below) |
+| **Deploys** | Automatically on every merge to `main` (after CI passes on the PR), and when the data check finds new dengue data (below) |
 | **Health check** | Render calls `GET /health` and only switches traffic to a new version that answers it |
 | **Port** | Read from the `PORT` variable the platform sets (8000 locally) |
 | **Free-tier limits** | 0.1 CPU, 512 MB RAM; sleeps after inactivity, so the first request can take ~50 s |
@@ -16,23 +16,28 @@ See [ROLLBACK.md](ROLLBACK.md) for how to roll back a bad deploy.
 
 **Portability:** the same image runs on any container platform with no code changes, since the port comes from `PORT`.
 
-**Data check:** a weekly scheduled workflow (`.github/workflows/data-check.yml`, Mondays 02:17 UTC) re-downloads the
-raw data to a temp folder, validates it (columns, dates, non-negative integer cases, no duplicates, 26 areas, no
-reporting gap over 9 days) and fails CI if anything is wrong; if the newest week is older than
-`freshness.max_data_age_weeks`, it opens or updates a "Data source is late" GitHub issue instead. Scheduled workflows
-only run from the default branch, so this runs every Monday from main.
+**Data check:** a scheduled workflow (`.github/workflows/data-check.yml`, Mondays and Thursdays 02:17 UTC) keeps the
+data current without anyone. Each run:
 
-**Automatic refresh when new data arrives:** the model is trained inside the Docker build, so new
-weeks only reach the live forecasts when Render rebuilds. The same weekly check therefore also reads
-the live service's `/ready` provenance and compares its `dengue_rda_sha256` with the hash of the file
-it just downloaded. If they differ **and every check passed**, it calls a Render **deploy hook**, a
-private URL stored as the GitHub secret `RENDER_DEPLOY_HOOK_URL`, never in the code. Render rebuilds:
-it fetches the new data, retrains and switches over only after `/health` answers. It never
-redeploys on a guess: if the service can't be reached or a check fails, nothing is triggered. The free
-server may be asleep, so the check tries `/ready` 5 times with growing waits. If it still gets no
-answer, the run ends **red**, because new data could have been missed. If the
-newest dengue week starts after the weather snapshot ends (`weather.snapshot.end`), the check fails
-and asks for a snapshot refresh first, so the model is never retrained without weather.
+1. collects the newest NDCU reports from ReliefWeb (`src/ndcu_update.py`) and the newest weather (`src/weather_update.py`);
+2. joins the reports with a fresh copy of the history, like the build does, and checks the result: columns, dates, whole
+   non-negative case numbers, no duplicates, 26 areas, no gap over 9 days, no incomplete, mixed-up or copied week in today's
+   forecasts, and weather for the whole newest week;
+3. if every check passed, updates the two tables in the GitHub releases `ndcu-weekly` and `weather-daily`;
+4. asks Render to rebuild when the live service was trained on other dengue files.
+
+A missed run needs no repair: the next one reads the newest 20 reports and every missing weather day. If a check fails,
+nothing is published, the live service keeps its model and the run ends red. It also ends red when the newest reports or
+weather could not be collected, or when a week has no report. ReliefWeb sometimes skips reports; then add the PDFs by hand with
+`python -m src.ndcu_update report.pdf` and `gh release upload ndcu-weekly data/external/ndcu_weekly.csv --clobber`. If the
+newest week is older than `freshness.max_data_age_weeks`, the run opens or updates a "Data source is late" GitHub issue.
+
+**How it decides to redeploy:** the model is trained inside the Docker build, so new weeks only reach the live forecasts when
+Render rebuilds. The check reads `/ready` of the live service and compares `dengue_rda_sha256` and `ndcu_csv_sha256` with the
+files it just checked. If one differs, it calls a Render **deploy hook**, a private URL stored as the GitHub secret
+`RENDER_DEPLOY_HOOK_URL`, never in the code. New weather alone doesn't trigger a rebuild, because without a new dengue week the
+forecast week stays the same. It never redeploys on a guess. The free server may be asleep, so the check tries `/ready` 5 times
+with growing waits. If it still gets no answer, the run ends **red**, because new data could have been missed.
 
 One-time setup: Render → service → **Settings → Deploy Hook** → copy the URL → GitHub repo →
 **Settings → Secrets and variables → Actions → New repository secret** named `RENDER_DEPLOY_HOOK_URL`.
