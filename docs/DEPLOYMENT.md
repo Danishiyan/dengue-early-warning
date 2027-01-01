@@ -23,14 +23,20 @@ data current without anyone. Each run:
 2. joins the reports with a fresh copy of the history, like the build does, and checks the result: columns, dates, whole
    non-negative case numbers, no duplicates, 26 areas, no gap over 9 days, no incomplete, mixed-up or copied week in today's
    forecasts, and weather for the whole newest week;
-3. if every check passed, updates the two tables in the GitHub releases `ndcu-weekly` and `weather-daily`;
+3. if every check passed, updates the two tables in the GitHub releases `ndcu-weekly` and `weather-daily`
+   (`src/publish_tables.py`);
 4. asks Render to rebuild when the live service was trained on other dengue files.
 
 A missed run needs no repair: the next one reads the newest 20 reports and every missing weather day. If a check fails,
 nothing is published, the live service keeps its model and the run ends red. It also ends red when the newest reports or
 weather could not be collected, or when a week has no report. ReliefWeb sometimes skips reports; then add the PDFs by hand with
-`python -m src.ndcu_update report.pdf` and `gh release upload ndcu-weekly data/external/ndcu_weekly.csv --clobber`. If the
+`python -m src.ndcu_update report.pdf` and `python -m src.publish_tables ndcu`. If the
 newest week is older than `freshness.max_data_age_weeks`, the run opens or updates a "Data source is late" GitHub issue.
+
+**How a table is replaced:** the new file is uploaded under a second name (`ndcu_weekly.new.csv`). Only when GitHub reports
+the same checksum as the local file, the two files swap names, and the old table stays as `ndcu_weekly.previous.csv`. An
+upload that fails therefore never leaves the release without a table. If a run stops between the two renames, the next run
+finishes the swap first. `gh release upload --clobber` would delete the old file before the upload.
 
 **How it decides to redeploy:** the model is trained inside the Docker build, so new weeks only reach the live forecasts when
 Render rebuilds. The check reads `/ready` of the live service and compares `dengue_rda_sha256` and `ndcu_csv_sha256` with the
